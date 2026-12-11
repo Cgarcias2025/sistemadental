@@ -1,0 +1,3347 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistema de Gestión Odontológica</title>
+  <script src="https://cdn.tailwindcss.com">
+</script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    @media print {
+      body * { visibility: hidden !important; }
+      #boletaPrintArea, #boletaPrintArea * { visibility: visible !important; }
+      #boletaPrintArea {
+        position: fixed !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 16px !important;
+        background: #ffffff !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .tab-btn.active { background-color: #0f766e; color: #ffffff; }
+    .tab-btn:not(.active):hover { background-color: #f1f5f9; }
+    .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased">
+
+  <!-- LOGIN VIEW -->
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-teal-900 via-slate-900 to-slate-800">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-teal-700 px-6 py-5 text-white">
+        <div class="flex items-center gap-2 text-xs uppercase tracking-wider font-semibold text-teal-100">
+          <span>Sistema Web Odontológico</span>
+        </div>
+        <h1 id="loginClinicName" class="text-xl font-bold mt-1">Clínica Dental Sonrie con Cristian</h1>
+        <p class="text-xs text-teal-100 mt-1">Ingreso con control de roles (Administrador / Consulta)</p>
+      </div>
+
+      <form id="loginForm" autocomplete="off" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1">Usuario</label>
+          <input id="loginUser" name="loginUser" type="text" autocomplete="off" required placeholder="Ej: admin o consulta"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-600 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1">Contraseña</label>
+          <input id="loginPass" name="loginPass" type="password" autocomplete="new-password" required placeholder="••••••••"
+            class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-600 text-sm" />
+        </div>
+        <div id="loginError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></div>
+
+        <button type="submit"
+          class="w-full py-2.5 px-4 bg-teal-700 hover:bg-teal-800 text-white font-semibold rounded-lg text-sm transition cursor-pointer">
+          Iniciar sesión
+        </button>
+
+        <div class="pt-3 border-t border-slate-100 text-xs text-slate-500 space-y-1.5">
+          <div class="font-semibold text-slate-700">Acceso rápido de prueba (solo consulta):</div>
+          <div class="flex items-center justify-between bg-slate-50 px-3 py-1.5 rounded border border-slate-200">
+            <span><strong>Solo Consulta:</strong> <code class="text-teal-700">consulta</code> / <code class="text-teal-700">consulta123</code></span>
+            <button type="button" onclick="quickFill('consulta','consulta123')" class="text-teal-700 font-semibold hover:underline cursor-pointer">Usar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="appScreen" class="hidden min-h-screen flex flex-col">
+    <!-- Top Header -->
+    <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+      <div class="max-w-[1440px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-teal-600 flex items-center justify-center font-bold text-white shadow">
+            🦷
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 id="headerClinicName" class="text-base sm:text-lg font-bold tracking-tight">Clínica Dental Sonrie con Cristian</h1>
+              <button id="btnQuickRename" type="button" onclick="openRenameModal()" title="Cambiar nombre de la clínica"
+                class="text-xs bg-slate-800 hover:bg-teal-700 text-teal-200 hover:text-white px-2 py-0.5 rounded border border-slate-700 transition cursor-pointer">
+                ✏️ Cambiar nombre
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-400">Gestión Clínica · Base Excel Integrada · Control de Accesos y Permisos</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 cursor-pointer transition">
+            📥 Importar .xlsx
+            <input id="excelFileInput" type="file" accept=".xlsx,.xls" class="hidden" onchange="handleImportExcel(event)" />
+          </label>
+          <button type="button" onclick="exportToExcel()"
+            class="text-xs bg-emerald-700 hover:bg-emerald-600 text-white font-medium px-3 py-1.5 rounded-lg transition cursor-pointer">
+            📤 Exportar Excel (.xlsx)
+          </button>
+          <button id="btnBackupJson" type="button" onclick="exportBackupJson()" title="Descargar respaldo completo JSON"
+            class="hidden text-xs bg-slate-800 hover:bg-slate-700 text-teal-200 px-3 py-1.5 rounded-lg border border-slate-700 transition cursor-pointer">
+            💾 Respaldo JSON
+          </button>
+          <label id="btnRestoreJson" title="Restaurar respaldo JSON"
+            class="hidden text-xs bg-slate-800 hover:bg-slate-700 text-amber-200 px-3 py-1.5 rounded-lg border border-slate-700 cursor-pointer transition">
+            ♻️ Restaurar JSON
+            <input id="jsonRestoreInput" type="file" accept=".json" class="hidden" onchange="handleImportJson(event)" />
+          </label>
+          <div class="h-5 w-px bg-slate-700 mx-1 hidden sm:block"></div>
+          <div class="text-right leading-tight mr-1">
+            <div id="currentUserBadge" class="text-xs font-semibold text-white">Usuario</div>
+            <div id="currentRoleBadge" class="text-[11px] text-teal-300">Rol</div>
+          </div>
+          <button type="button" onclick="logout()"
+            class="text-xs bg-rose-700 hover:bg-rose-600 text-white px-3 py-1.5 rounded-lg transition cursor-pointer">
+            Salir
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav id="tabsNav" class="max-w-[1440px] mx-auto px-4 pb-2.5 flex items-center gap-1.5 overflow-x-auto scroll-thin"></nav>
+    </header>
+
+    <!-- Status / Permission Banner -->
+    <div id="accessBanner" class="bg-amber-50 border-b border-amber-200 text-amber-900 text-xs px-4 py-2 hidden">
+      <div class="max-w-[1440px] mx-auto flex items-center justify-between gap-2">
+        <span id="accessBannerText">Modo solo consulta activo en esta planilla.</span>
+      </div>
+    </div>
+
+    <!-- Main Workspace -->
+    <main id="mainContent" class="flex-1 max-w-[1440px] w-full mx-auto p-4 sm:p-6"></main>
+  </div>
+
+  <!-- MODAL: RENAME CLINIC -->
+  <div id="renameModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-md p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="font-bold text-slate-800">Cambiar nombre de la clínica</h3>
+        <button type="button" onclick="closeRenameModal()" class="text-slate-400 hover:text-slate-700 text-lg leading-none cursor-pointer">&times;</button>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Nuevo nombre de la clínica</label>
+        <input id="renameClinicInput" type="text"
+          class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-600 text-sm" />
+        <p class="text-[11px] text-slate-500 mt-1">Se actualizará en el encabezado, panel de control, configuración (<code>Config</code>) y exportación Excel.</p>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeRenameModal()" class="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer">Cancelar</button>
+        <button type="button" onclick="saveQuickClinicName()" class="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-xs font-semibold text-white cursor-pointer">Guardar nombre</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: GENERIC RECORD FORM -->
+  <div id="recordModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+        <h3 id="recordModalTitle" class="font-bold text-slate-800">Registro</h3>
+        <button type="button" onclick="closeRecordModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <form id="recordForm" class="p-5 overflow-y-auto scroll-thin space-y-4">
+        <div id="recordFieldsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+        <div id="recordFormError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeRecordModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-xs font-semibold text-white cursor-pointer">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: USER FORM -->
+  <div id="userModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+        <h3 id="userModalTitle" class="font-bold text-slate-800">Usuario y permisos</h3>
+        <button type="button" onclick="closeUserModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <form id="userForm" class="p-5 overflow-y-auto scroll-thin space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre completo</label>
+            <input id="ufNombre" type="text" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Usuario (login)</label>
+            <input id="ufUsername" type="text" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Contraseña</label>
+            <input id="ufPassword" type="password" autocomplete="new-password" placeholder="••••••••" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <p id="ufPasswordHint" class="text-[11px] text-slate-400 mt-1 hidden">Dejar en blanco para mantener la contraseña actual.</p>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Rol</label>
+            <select id="ufRole" onchange="applyRolePresetToModal()" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+              <option value="administrador">administrador</option>
+              <option value="consulta">consulta</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Estado</label>
+            <select id="ufEstado" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+              <option value="Activo">Activo</option>
+              <option value="Inactivo">Inactivo</option>
+            </select>
+          </div>
+          <div class="flex items-end">
+            <button type="button" onclick="applyRolePresetToModal()" class="text-xs px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium border border-slate-300 cursor-pointer">
+              Aplicar plantilla por defecto del rol
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wide text-slate-600 mb-2">Permisos por planilla</div>
+          <div id="ufPermissionsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200"></div>
+        </div>
+
+        <div id="userFormError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeUserModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-xs font-semibold text-white cursor-pointer">Guardar usuario</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-xl shadow-lg border border-slate-700"></div>
+
+
+  <!-- ASISTENTE IA FLOTANTE (Dudas y Agendamiento de Horas) -->
+  <div id="aiAssistantRoot" class="hidden fixed bottom-5 left-5 z-40 no-print">
+    <button id="aiToggleBtn" type="button" onclick="toggleAiChat()"
+      class="flex items-center gap-2 px-4 py-2.5 rounded-full bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold shadow-xl border border-teal-500/40 transition cursor-pointer">
+      <span class="text-base">🤖</span>
+      <span>Asistente IA</span>
+    </button>
+
+    <div id="aiChatPanel" class="hidden mt-3 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col" style="height: 460px;">
+      <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-7 h-7 rounded-lg bg-teal-600 flex items-center justify-center text-sm">🤖</span>
+          <div>
+            <div class="text-xs font-bold leading-tight">Asistente Virtual Clínico</div>
+            <div class="text-[10px] text-teal-300">Responde dudas y agenda horas en línea</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="aiVoiceToggleBtn" type="button" onclick="toggleAiVoice()" title="Activar/Desactivar voz de la IA"
+            class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-teal-300 border border-slate-700 cursor-pointer">
+            🔊 Voz ON
+          </button>
+          <button type="button" onclick="toggleAiChat()" class="text-slate-400 hover:text-white text-lg leading-none cursor-pointer">&times;</button>
+        </div>
+      </div>
+
+      <div id="aiMessages" class="flex-1 p-3.5 overflow-y-auto scroll-thin space-y-2.5 bg-slate-50 text-xs"></div>
+
+      <div class="px-3 py-2 bg-white border-t border-slate-100 flex flex-wrap gap-1.5">
+        <button type="button" onclick="sendAiQuick('¿Cuáles son los precios?')" class="px-2 py-1 rounded-full bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-slate-600 text-[10px] font-medium cursor-pointer">Precios</button>
+        <button type="button" onclick="sendAiQuick('¿Qué profesionales atienden?')" class="px-2 py-1 rounded-full bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-slate-600 text-[10px] font-medium cursor-pointer">Profesionales</button>
+        <button type="button" onclick="sendAiQuick('¿Qué productos tienen en stock?')" class="px-2 py-1 rounded-full bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-slate-600 text-[10px] font-medium cursor-pointer">Productos</button>
+        <button type="button" onclick="sendAiQuick('Ver próximas citas')" class="px-2 py-1 rounded-full bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-slate-600 text-[10px] font-medium cursor-pointer">Próximas citas</button>
+        <button type="button" onclick="startAiBooking()" class="px-2 py-1 rounded-full bg-teal-100 hover:bg-teal-200 text-teal-900 text-[10px] font-semibold cursor-pointer">📅 Agendar hora</button>
+      </div>
+
+      <form id="aiChatForm" onsubmit="handleAiSubmit(event)" class="p-2.5 bg-white border-t border-slate-200 flex items-center gap-2">
+        <input id="aiInput" type="text" placeholder="Escribe tu duda o 'agendar hora'..." autocomplete="off"
+          class="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-teal-600" />
+        <button type="submit" class="px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer">Enviar</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const INITIAL_EXCEL_DATA = {"config_emitter": [{"dato": "Nombre de la clínica", "valor": "Clínica Dental Sonrie con Cristian"}, {"dato": "RUT emisor", "valor": "76.123.456-7"}, {"dato": "Giro", "valor": "Servicios odontológicos"}, {"dato": "Dirección", "valor": "Av. Providencia 1234, Of. 501, Providencia"}, {"dato": "Teléfono", "valor": "+56 2 2345 6789"}, {"dato": "Email", "valor": "contacto@sonrisasur.example.cl"}, {"dato": "Unidad S.I.I.", "valor": "S.I.I. - Providencia"}, {"dato": "Tasa IVA", "valor": 0.19}], "config_lists": {"Forma de pago": ["Efectivo", "Débito", "Crédito", "Transferencia", "Cheque", "Convenio / Seguro"], "Estado boleta": ["Emitida", "Anulada"], "Previsión": ["Fonasa", "Isapre", "Particular", "Dipreca / Capredena", "Otra"], "Sexo": ["Femenino", "Masculino", "Otro"], "Tipo de concepto": ["Intervención", "Producto"], "Categoría intervención": ["Diagnóstico", "Preventiva", "Restauradora", "Endodoncia", "Periodoncia", "Cirugía", "Implantología", "Prótesis", "Ortodoncia", "Estética", "Urgencia", "Extraccion"], "Categoría producto": ["Higiene oral", "Blanqueamiento", "Ortodoncia", "Accesorios", "Insumos clínicos"], "Estado cita": ["Programada", "Confirmada", "Atendida", "Cancelada", "No asistió"], "Sí / No": ["Sí", "No"], "Activo / Inactivo": ["Activo", "Inactivo"]}, "pacientes": [{"ID Paciente": "P-0001", "RUT": "12.345.678-5", "Nombres": "María José", "Apellidos": "González Pérez", "Fecha nacimiento": "1985-03-14T00:00:00", "Sexo": "Femenino", "Teléfono": "+56 9 8765 4321", "Email": "mj.gonzalez@example.com", "Dirección": "Los Aromos 456", "Comuna": "Ñuñoa", "Previsión": "Fonasa", "Alergias": "Penicilina", "Antecedentes médicos": "Hipertensión controlada", "Fecha ingreso": "2026-01-12T00:00:00", "Estado": "Activo", "Paciente": "P-0001 - María José González Pérez", "Edad": 41}, {"ID Paciente": "P-0002", "RUT": "9.876.543-2", "Nombres": "Carlos Andrés", "Apellidos": "Soto Ramírez", "Fecha nacimiento": "1978-11-02T00:00:00", "Sexo": "Masculino", "Teléfono": "+56 9 7654 3210", "Email": "carlos.soto@example.com", "Dirección": "Av. Grecia 2300", "Comuna": "Peñalolén", "Previsión": "Isapre", "Alergias": "Ninguna conocida", "Antecedentes médicos": "Diabetes tipo 2", "Fecha ingreso": "2026-02-03T00:00:00", "Estado": "Activo", "Paciente": "P-0002 - Carlos Andrés Soto Ramírez", "Edad": 48}, {"ID Paciente": "P-0003", "RUT": "15.234.567-8", "Nombres": "Francisca", "Apellidos": "Muñoz Díaz", "Fecha nacimiento": "1992-07-21T00:00:00", "Sexo": "Femenino", "Teléfono": "+56 9 6543 2109", "Email": "f.munoz@example.com", "Dirección": "Santa Rosa 880", "Comuna": "Santiago", "Previsión": "Isapre", "Alergias": "Látex", "Antecedentes médicos": "Ninguno", "Fecha ingreso": "2026-03-18T00:00:00", "Estado": "Activo", "Paciente": "P-0003 - Francisca Muñoz Díaz", "Edad": 34}, {"ID Paciente": "P-0004", "RUT": "21.456.789-3", "Nombres": "Matías", "Apellidos": "Rojas Fuentes", "Fecha nacimiento": "2012-05-09T00:00:00", "Sexo": "Masculino", "Teléfono": "+56 9 5432 1098", "Email": "apoderado.rojas@example.com", "Dirección": "Manuel Montt 345", "Comuna": "Providencia", "Previsión": "Fonasa", "Alergias": "Ninguna conocida", "Antecedentes médicos": "Ninguno", "Fecha ingreso": "2026-04-07T00:00:00", "Estado": "Activo", "Paciente": "P-0004 - Matías Rojas Fuentes", "Edad": 14}, {"ID Paciente": "P-0005", "RUT": "7.654.321-6", "Nombres": "Luis Alberto", "Apellidos": "Pizarro Núñez", "Fecha nacimiento": "1965-01-30T00:00:00", "Sexo": "Masculino", "Teléfono": "+56 9 4321 0987", "Email": "l.pizarro@example.com", "Dirección": "Av. Larraín 5120", "Comuna": "La Reina", "Previsión": "Particular", "Alergias": "Aspirina", "Antecedentes médicos": "Anticoagulantes", "Fecha ingreso": "2026-05-22T00:00:00", "Estado": "Activo", "Paciente": "P-0005 - Luis Alberto Pizarro Núñez", "Edad": 61}, {"ID Paciente": "P-0006", "RUT": "17.890.123-4", "Nombres": "Daniela", "Apellidos": "Herrera Vidal", "Fecha nacimiento": "1990-09-17T00:00:00", "Sexo": "Femenino", "Teléfono": "+56 9 3210 9876", "Email": "dani.herrera@example.com", "Dirección": "Departamental 1500", "Comuna": "Macul", "Previsión": "Isapre", "Alergias": "Ninguna conocida", "Antecedentes médicos": "Ninguno", "Fecha ingreso": "2026-09-30T00:00:00", "Estado": "Activo", "Paciente": "P-0006 - Daniela Herrera Vidal", "Edad": 36}, {"ID Paciente": "P-0007", "RUT": "11.842.130-2", "Nombres": "Cristian Andres", "Apellidos": "Garcia Sepulveda", "Fecha nacimiento": "1971-11-16T00:00:00", "Sexo": "Masculino", "Teléfono": "+56 9 4289 0139", "Email": "p.varios@yahoo.com", "Dirección": "Buin - Maipo", "Comuna": "buin", "Previsión": "Fonasa", "Alergias": "Ninguna conocida", "Antecedentes médicos": "Ninguno", "Fecha ingreso": "2026-11-24T00:00:00", "Estado": "Activo", "Paciente": "P-0007 - Cristian Andres Garcia Sepulveda", "Edad": 55}], "citas": [{"Fecha": "2026-11-19T00:00:00", "Hora": "17:00:00", "Paciente": "P-0001 - María José González Pérez", "Profesional": "Dra. Camila Rojas Soto", "Intervención": "Consulta de evaluación", "Estado": "Cancelada", "Notas": "Paciente reprograma", "Teléfono paciente": "+56 9 8765 4321"}, {"Fecha": "2026-11-20T00:00:00", "Hora": "09:30:00", "Paciente": "P-0004 - Matías Rojas Fuentes", "Profesional": "Dra. Valentina Contreras Lira", "Intervención": "Control de ortodoncia", "Estado": "Atendida", "Notas": null, "Teléfono paciente": "+56 9 5432 1098"}, {"Fecha": "2026-11-24T00:00:00", "Hora": "15:00:00", "Paciente": "P-0005 - Luis Alberto Pizarro Núñez", "Profesional": "Dr. Felipe Muñoz Araya", "Intervención": "Consulta de evaluación", "Estado": "Confirmada", "Notas": "Control de implante", "Teléfono paciente": "+56 9 4321 0987"}, {"Fecha": "2026-11-25T00:00:00", "Hora": "10:00:00", "Paciente": "P-0006 - Daniela Herrera Vidal", "Profesional": "Dra. Camila Rojas Soto", "Intervención": "Limpieza dental (profilaxis)", "Estado": "Confirmada", "Notas": null, "Teléfono paciente": "+56 9 3210 9876"}, {"Fecha": "2026-11-26T00:00:00", "Hora": "11:30:00", "Paciente": "P-0001 - María José González Pérez", "Profesional": "Dra. Camila Rojas Soto", "Intervención": "Obturación resina compuesta", "Estado": "Programada", "Notas": "Pieza 24", "Teléfono paciente": "+56 9 8765 4321"}, {"Fecha": "2026-11-27T00:00:00", "Hora": "16:00:00", "Paciente": "P-0002 - Carlos Andrés Soto Ramírez", "Profesional": "Dr. Felipe Muñoz Araya", "Intervención": "Consulta de evaluación", "Estado": "Programada", "Notas": "Control corona", "Teléfono paciente": "+56 9 7654 3210"}, {"Fecha": "2026-12-02T00:00:00", "Hora": "09:00:00", "Paciente": "P-0003 - Francisca Muñoz Díaz", "Profesional": "Dra. Camila Rojas Soto", "Intervención": "Aplicación de flúor", "Estado": "Programada", "Notas": null, "Teléfono paciente": "+56 9 6543 2109"}], "intervenciones": [{"Código": "INT-001", "Intervención": "Consulta de evaluación", "Categoría": "Diagnóstico", "Duración (min)": 30, "Precio": 150000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 1, "Ingresos": 150000}, {"Código": "INT-002", "Intervención": "Radiografía retroalveolar", "Categoría": "Diagnóstico", "Duración (min)": 10, "Precio": 8000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 1, "Ingresos": 8000}, {"Código": "INT-003", "Intervención": "Radiografía panorámica", "Categoría": "Diagnóstico", "Duración (min)": 15, "Precio": 25000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 1, "Ingresos": 25000}, {"Código": "INT-004", "Intervención": "Limpieza dental (profilaxis)", "Categoría": "Preventiva", "Duración (min)": 45, "Precio": 35000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 1, "Ingresos": 35000}, {"Código": "INT-005", "Intervención": "Aplicación de flúor", "Categoría": "Preventiva", "Duración (min)": 20, "Precio": 15000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 0, "Ingresos": 0}, {"Código": "INT-006", "Intervención": "Sellante de fosas y fisuras", "Categoría": "Preventiva", "Duración (min)": 30, "Precio": 18000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 0, "Ingresos": 0}, {"Código": "INT-007", "Intervención": "Obturación resina simple", "Categoría": "Restauradora", "Duración (min)": 45, "Precio": 40000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 2, "Ingresos": 80000}, {"Código": "INT-008", "Intervención": "Obturación resina compuesta", "Categoría": "Restauradora", "Duración (min)": 60, "Precio": 55000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 0, "Ingresos": 0}, {"Código": "INT-009", "Intervención": "Endodoncia unirradicular", "Categoría": "Endodoncia", "Duración (min)": 90, "Precio": 120000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 1, "Ingresos": 120000}, {"Código": "INT-010", "Intervención": "Endodoncia multirradicular", "Categoría": "Endodoncia", "Duración (min)": 120, "Precio": 180000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 0, "Ingresos": 0}, {"Código": "INT-011", "Intervención": "Destartraje y pulido periodontal", "Categoría": "Periodoncia", "Duración (min)": 60, "Precio": 45000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 1, "Ingresos": 45000}, {"Código": "INT-012", "Intervención": "Exodoncia simple", "Categoría": "Cirugía", "Duración (min)": 40, "Precio": 45000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 0, "Ingresos": 0}, {"Código": "INT-013", "Intervención": "Exodoncia tercer molar", "Categoría": "Cirugía", "Duración (min)": 60, "Precio": 90000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 0, "Ingresos": 0}, {"Código": "INT-014", "Intervención": "Implante dental (unidad)", "Categoría": "Implantología", "Duración (min)": 90, "Precio": 650000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 1, "Ingresos": 650000}, {"Código": "INT-015", "Intervención": "Corona cerámica", "Categoría": "Prótesis", "Duración (min)": 60, "Precio": 280000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 1, "Ingresos": 280000}, {"Código": "INT-016", "Intervención": "Control de ortodoncia", "Categoría": "Ortodoncia", "Duración (min)": 30, "Precio": 35000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 1, "Ingresos": 35000}, {"Código": "INT-017", "Intervención": "Blanqueamiento dental en clínica", "Categoría": "Estética", "Duración (min)": 75, "Precio": 120000, "Afecto IVA": "Sí", "Estado": "Activo", "Veces realizadas": 1, "Ingresos": 108000}, {"Código": "INT-018", "Intervención": "Urgencia dental", "Categoría": "Urgencia", "Duración (min)": 30, "Precio": 30000, "Afecto IVA": "No", "Estado": "Activo", "Veces realizadas": 0, "Ingresos": 0}], "productos": [{"Código": "PRO-001", "Producto": "Cepillo dental suave", "Categoría": "Higiene oral", "Precio venta": 2500, "Costo": 1200, "Stock ingresado": 40, "Stock mínimo": 10, "Estado": "Activo", "Unidades vendidas": 1, "Stock actual": 39, "Alerta": "OK", "Margen unitario": 1300}, {"Código": "PRO-002", "Producto": "Pasta dental con flúor", "Categoría": "Higiene oral", "Precio venta": 3500, "Costo": 1800, "Stock ingresado": 35, "Stock mínimo": 10, "Estado": "Activo", "Unidades vendidas": 1, "Stock actual": 34, "Alerta": "OK", "Margen unitario": 1700}, {"Código": "PRO-003", "Producto": "Enjuague bucal 250 ml", "Categoría": "Higiene oral", "Precio venta": 4500, "Costo": 2400, "Stock ingresado": 25, "Stock mínimo": 8, "Estado": "Activo", "Unidades vendidas": 1, "Stock actual": 24, "Alerta": "OK", "Margen unitario": 2100}, {"Código": "PRO-004", "Producto": "Hilo dental", "Categoría": "Higiene oral", "Precio venta": 2500, "Costo": 1100, "Stock ingresado": 30, "Stock mínimo": 10, "Estado": "Activo", "Unidades vendidas": 2, "Stock actual": 28, "Alerta": "OK", "Margen unitario": 1400}, {"Código": "PRO-005", "Producto": "Cepillos interdentales (pack)", "Categoría": "Higiene oral", "Precio venta": 4000, "Costo": 2000, "Stock ingresado": 20, "Stock mínimo": 6, "Estado": "Activo", "Unidades vendidas": 0, "Stock actual": 20, "Alerta": "OK", "Margen unitario": 2000}, {"Código": "PRO-006", "Producto": "Kit de blanqueamiento domiciliario", "Categoría": "Blanqueamiento", "Precio venta": 65000, "Costo": 35000, "Stock ingresado": 6, "Stock mínimo": 3, "Estado": "Activo", "Unidades vendidas": 1, "Stock actual": 5, "Alerta": "OK", "Margen unitario": 30000}, {"Código": "PRO-007", "Producto": "Protector bucal nocturno", "Categoría": "Accesorios", "Precio venta": 85000, "Costo": 45000, "Stock ingresado": 4, "Stock mínimo": 2, "Estado": "Activo", "Unidades vendidas": 0, "Stock actual": 4, "Alerta": "OK", "Margen unitario": 40000}, {"Código": "PRO-008", "Producto": "Cera de ortodoncia", "Categoría": "Ortodoncia", "Precio venta": 2000, "Costo": 800, "Stock ingresado": 30, "Stock mínimo": 10, "Estado": "Activo", "Unidades vendidas": 2, "Stock actual": 28, "Alerta": "OK", "Margen unitario": 1200}, {"Código": "PRO-009", "Producto": "Gel desensibilizante", "Categoría": "Higiene oral", "Precio venta": 8500, "Costo": 4500, "Stock ingresado": 12, "Stock mínimo": 4, "Estado": "Activo", "Unidades vendidas": 0, "Stock actual": 12, "Alerta": "OK", "Margen unitario": 4000}, {"Código": "PRO-010", "Producto": "Limpiador de lengua", "Categoría": "Accesorios", "Precio venta": 2000, "Costo": 900, "Stock ingresado": 3, "Stock mínimo": 5, "Estado": "Activo", "Unidades vendidas": 0, "Stock actual": 3, "Alerta": "Reponer", "Margen unitario": 1100}], "profesionales": [{"Profesional": "Dra. Camila Rojas Soto", "Especialidad": "Odontología general", "RUT": "14.111.222-3", "Teléfono": "+56 9 1111 2222", "Email": "c.rojas@example.cl", "Estado": "Activo"}, {"Profesional": "Dr. Felipe Muñoz Araya", "Especialidad": "Endodoncia e implantología", "RUT": "13.222.333-4", "Teléfono": "+56 9 2222 3333", "Email": "f.munoz@example.cl", "Estado": "Activo"}, {"Profesional": "Dra. Valentina Contreras Lira", "Especialidad": "Ortodoncia", "RUT": "16.333.444-5", "Teléfono": "+56 9 3333 4444", "Email": "v.contreras@example.cl", "Estado": "Activo"}, {"Profesional": "Dr. Ignacio Vargas Pino", "Especialidad": "Cirugía maxilofacial", "RUT": "12.444.555-6", "Teléfono": "+56 9 4444 5555", "Email": "i.vargas@example.cl", "Estado": "Activo"}], "historial": [{"Fecha": "2026-09-08T00:00:00", "Paciente": "P-0001 - María José González Pérez", "Pieza dental": "General", "Diagnóstico": "Placa bacteriana y gingivitis leve", "Intervención": "Limpieza dental (profilaxis)", "Profesional": "Dra. Camila Rojas Soto", "Observaciones": "Se instruye técnica de cepillado", "Próximo control": "2027-03-08T00:00:00", "Nro Boleta": 1001}, {"Fecha": "2026-09-15T00:00:00", "Paciente": "P-0002 - Carlos Andrés Soto Ramírez", "Pieza dental": 46, "Diagnóstico": "Pulpitis irreversible", "Intervención": "Endodoncia unirradicular", "Profesional": "Dr. Felipe Muñoz Araya", "Observaciones": "Se indica corona", "Próximo control": "2026-11-18T00:00:00", "Nro Boleta": 1002}, {"Fecha": "2026-10-02T00:00:00", "Paciente": "P-0003 - Francisca Muñoz Díaz", "Pieza dental": 16, "Diagnóstico": "Caries oclusal", "Intervención": "Obturación resina simple", "Profesional": "Dra. Camila Rojas Soto", "Observaciones": "Sin complicaciones", "Próximo control": "2027-04-02T00:00:00", "Nro Boleta": 1003}, {"Fecha": "2026-10-02T00:00:00", "Paciente": "P-0003 - Francisca Muñoz Díaz", "Pieza dental": 26, "Diagnóstico": "Caries oclusal", "Intervención": "Obturación resina simple", "Profesional": "Dra. Camila Rojas Soto", "Observaciones": "Sin complicaciones", "Próximo control": "2027-04-02T00:00:00", "Nro Boleta": 1003}, {"Fecha": "2026-10-10T00:00:00", "Paciente": "P-0004 - Matías Rojas Fuentes", "Pieza dental": "General", "Diagnóstico": "Ortodoncia en curso", "Intervención": "Control de ortodoncia", "Profesional": "Dra. Valentina Contreras Lira", "Observaciones": "Cambio de arco", "Próximo control": "2026-11-20T00:00:00", "Nro Boleta": 1004}, {"Fecha": "2026-10-22T00:00:00", "Paciente": "P-0005 - Luis Alberto Pizarro Núñez", "Pieza dental": 36, "Diagnóstico": "Ausencia de molar", "Intervención": "Implante dental (unidad)", "Profesional": "Dr. Felipe Muñoz Araya", "Observaciones": "Paciente con anticoagulantes, se coordinó con médico tratante", "Próximo control": "2026-11-24T00:00:00", "Nro Boleta": 1005}, {"Fecha": "2026-11-04T00:00:00", "Paciente": "P-0006 - Daniela Herrera Vidal", "Pieza dental": "General", "Diagnóstico": "Pigmentación extrínseca", "Intervención": "Blanqueamiento dental en clínica", "Profesional": "Dra. Camila Rojas Soto", "Observaciones": "Sensibilidad leve post tratamiento", "Próximo control": "2027-05-04T00:00:00", "Nro Boleta": 1006}, {"Fecha": "2026-11-18T00:00:00", "Paciente": "P-0002 - Carlos Andrés Soto Ramírez", "Pieza dental": 46, "Diagnóstico": "Endodoncia previa", "Intervención": "Corona cerámica", "Profesional": "Dr. Felipe Muñoz Araya", "Observaciones": "Instalación de corona", "Próximo control": "2027-05-18T00:00:00", "Nro Boleta": 1008}], "detalle": [{"Nro Boleta": 1001, "Fecha": "2026-09-08T00:00:00", "Paciente": "P-0001 - María José González Pérez", "Profesional": "Dra. Camila Rojas Soto", "Forma de pago": "Débito", "Estado": "Emitida", "Observaciones": null, "Tipo": "Intervención", "Concepto": "Consulta de evaluación", "Cantidad": 1, "Descuento": 0, "Pieza dental": null, "Precio unitario": 150000, "Afecto IVA": "No", "Subtotal": 150000, "Categoría": "Diagnóstico", "Línea": 1, "Clave": "1001-1", "Estado boleta": "Emitida", "Monto válido": 150000}, {"Nro Boleta": 1001, "Fecha": "2026-09-08T00:00:00", "Paciente": "P-0001 - María José González Pérez", "Profesional": "Dra. Camila Rojas Soto", "Forma de pago": "Débito", "Estado": "Emitida", "Observaciones": null, "Tipo": "Intervención", "Concepto": "Limpieza dental (profilaxis)", "Cantidad": 1, "Descuento": 0, "Pieza dental": null, "Precio unitario": 35000, "Afecto IVA": "No", "Subtotal": 35000, "Categoría": "Preventiva", "Línea": 2, "Clave": "1001-2", "Estado boleta": "Emitida", "Monto válido": 35000}, {"Nro Boleta": 1001, "Fecha": "2026-09-08T00:00:00", "Paciente": "P-0001 - María José González Pérez", "Profesional": "Dra. Camila Rojas Soto", "Forma de pago": "Débito", "Estado": "Emitida", "Observaciones": null, "Tipo": "Producto", "Concepto": "Cepillo dental suave", "Cantidad": 1, "Descuento": 0, "Pieza dental": null, "Precio unitario": 2500, "Afecto IVA": "Sí", "Subtotal": 2500, "Categoría": "Productos", "Línea": 3, "Clave": "1001-3", "Estado boleta": "Emitida", "Monto válido": 2500}, {"Nro Boleta": 1002, "Fecha": "2026-09-15T00:00:00", "Paciente": "P-0002 - Carlos Andrés Soto Ramírez", "Profesional": "Dr. Felipe Muñoz Araya", "Forma de pago": "Transferencia", "Estado": "Emitida", "Observaciones": null, "Tipo": "Intervención", "Concepto": "Endodoncia unirradicular", "Cantidad": 1, "Descuento": 0, "Pieza dental": 46, "Precio unitario": 120000, "Afecto IVA": "No", "Subtotal": 120000, "Categoría": "Endodoncia", "Línea": 1, "Clave": "1002-1", "Estado boleta": "Emitida", "Monto válido": 120000}, {"Nro Boleta": 1003, "Fecha": "2026-10-02T00:00:00", "Paciente": "P-0003 - Francisca Muñoz Díaz", "Profesional": "Dra. Camila Rojas Soto", "Forma de pago": "Crédito", "Estado": "Emitida", "Observaciones": null, "Tipo": "Intervención", "Concepto": "Obturación resina simple", "Cantidad": 1, "Descuento": 0, "Pieza dental": 16, "Precio unitario": 40000, "Afecto IVA": "No", "Subtotal": 40000, "Categoría": "Restauradora", "Línea": 1, "Clave": "1003-1", "Estado boleta": "Emitida", "Monto válido": 40000}, {"Nro Boleta": 1003, "Fecha": "2026-10-02T00:00:00", "Paciente": "P-0003 - Francisca Muñoz Díaz", "Profesional": "Dra. Camila Rojas Soto", "Forma de pago": "Crédito", "Estado": "Emitida", "Observaciones": null, "Tipo": "Intervención", "Concepto": "Obturación resina simple", "Cantidad": 1, "Descuento": 0, "Pieza dental": 26, "Precio unitario": 40000, "Afecto IVA": "No", "Subtotal": 40000, "Categoría": "Restauradora", "Línea": 2, "Clave": "1003-2", "Estado boleta": "Emitida", "Monto válido": 40000}, {"Nro Boleta": 1004, "Fecha": "2026-10-10T00:00:00", "Paciente": "P-0004 - Matías Rojas Fuentes", "Profesional": "Dra. Valentina Contreras Lira", "Forma de pago": "Efectivo", "Estado": "Emitida", "Observaciones": null, "Tipo": "Intervención", "Concepto": "Control de ortodoncia", "Cantidad": 1, "Descuento": 0, "Pieza dental": null, "Precio unitario": 35000, "Afecto IVA": "No", "Subtotal": 35000, "Categoría": "Ortodoncia", "Línea": 1, "Clave": "1004-1", "Estado boleta": "Emitida", "Monto válido": 35000}, {"Nro Boleta": 1004, "Fecha": "2026-10-10T00:00:00", "Paciente": "P-0004 - Matías Rojas Fuentes", "Profesional": "Dra. Valentina Contreras Lira", "Forma de pago": "Efectivo", "Estado": "Emitida", "Observaciones": null, "Tipo": "Producto", "Concepto": "Cera de ortodoncia", "Cantidad": 2, "Descuento": 0, "Pieza dental": null, "Precio unitario": 2000, "Afecto IVA": "Sí", "Subtotal": 4000, "Categoría": "Productos", "Línea": 2, "Clave": "1004-2", "Estado boleta": "Emitida", "Monto válido": 4000}, {"Nro Boleta": 1005, "Fecha": "2026-10-22T00:00:00", "Paciente": "P-0005 - Luis Alberto Pizarro Núñez", "Profesional": "Dr. Felipe Muñoz Araya", "Forma de pago": "Crédito", "Estado": "Emitida", "Observaciones": "Pago en 3 cuotas", "Tipo": "Intervención", "Concepto": "Radiografía panorámica", "Cantidad": 1, "Descuento": 0, "Pieza dental": null, "Precio unitario": 25000, "Afecto IVA": "No", "Subtotal": 25000, "Categoría": "Diagnóstico", "Línea": 1, "Clave": "1005-1", "Estado boleta": "Emitida", "Monto válido": 25000}, {"Nro Boleta": 1005, "Fecha": "2026-10-22T00:00:00", "Paciente": "P-0005 - Luis Alberto Pizarro Núñez", "Profesional": "Dr. Felipe Muñoz Araya", "Forma de pago": "Crédito", "Estado": "Emitida", "Observaciones": null, "Tipo": "Intervención", "Concepto": "Implante dental (unidad)", "Cantidad": 1, "Descuento": 0, "Pieza dental": 36, "Precio unitario": 650000, "Afecto IVA": "No", "Subtotal": 650000, "Categoría": "Implantología", "Línea": 2, "Clave": "1005-2", "Estado boleta": "Emitida", "Monto válido": 650000}, {"Nro Boleta": 1006, "Fecha": "2026-11-04T00:00:00", "Paciente": "P-0006 - Daniela Herrera Vidal", "Profesional": "Dra. Camila Rojas Soto", "Forma de pago": "Débito", "Estado": "Emitida", "Observaciones": "Descuento promocional 10% en blanqueamiento", "Tipo": "Intervención", "Concepto": "Blanqueamiento dental en clínica", "Cantidad": 1, "Descuento": 0.1, "Pieza dental": null, "Precio unitario": 120000, "Afecto IVA": "Sí", "Subtotal": 108000, "Categoría": "Estética", "Línea": 1, "Clave": "1006-1", "Estado boleta": "Emitida", "Monto válido": 108000}, {"Nro Boleta": 1006, "Fecha": "2026-11-04T00:00:00", "Paciente": "P-0006 - Daniela Herrera Vidal", "Profesional": "Dra. Camila Rojas Soto", "Forma de pago": "Débito", "Estado": "Emitida", "Observaciones": null, "Tipo": "Producto", "Concepto": "Kit de blanqueamiento domiciliario", "Cantidad": 1, "Descuento": 0, "Pieza dental": null, "Precio unitario": 65000, "Afecto IVA": "Sí", "Subtotal": 65000, "Categoría": "Productos", "Línea": 2, "Clave": "1006-2", "Estado boleta": "Emitida", "Monto válido": 65000}, {"Nro Boleta": 1007, "Fecha": "2026-11-12T00:00:00", "Paciente": "P-0001 - María José González Pérez", "Profesional": "Dra. Camila Rojas Soto", "Forma de pago": "Efectivo", "Estado": "Anulada", "Observaciones": "Anulada por error de digitación", "Tipo": "Intervención", "Concepto": "Aplicación de flúor", "Cantidad": 1, "Descuento": 0, "Pieza dental": null, "Precio unitario": 15000, "Afecto IVA": "No", "Subtotal": 15000, "Categoría": "Preventiva", "Línea": 1, "Clave": "1007-1", "Estado boleta": "Anulada", "Monto válido": 0}, {"Nro Boleta": 1008, "Fecha": "2026-11-18T00:00:00", "Paciente": "P-0002 - Carlos Andrés Soto Ramírez", "Profesional": "Dr. Felipe Muñoz Araya", "Forma de pago": "Transferencia", "Estado": "Emitida", "Observaciones": null, "Tipo": "Intervención", "Concepto": "Corona cerámica", "Cantidad": 1, "Descuento": 0, "Pieza dental": 46, "Precio unitario": 280000, "Afecto IVA": "No", "Subtotal": 280000, "Categoría": "Prótesis", "Línea": 1, "Clave": "1008-1", "Estado boleta": "Emitida", "Monto válido": 280000}, {"Nro Boleta": 1008, "Fecha": "2026-11-18T00:00:00", "Paciente": "P-0002 - Carlos Andrés Soto Ramírez", "Profesional": "Dr. Felipe Muñoz Araya", "Forma de pago": "Transferencia", "Estado": "Emitida", "Observaciones": null, "Tipo": "Intervención", "Concepto": "Radiografía retroalveolar", "Cantidad": 1, "Descuento": 0, "Pieza dental": 46, "Precio unitario": 8000, "Afecto IVA": "No", "Subtotal": 8000, "Categoría": "Diagnóstico", "Línea": 2, "Clave": "1008-2", "Estado boleta": "Emitida", "Monto válido": 8000}, {"Nro Boleta": 1009, "Fecha": "2026-11-21T00:00:00", "Paciente": "P-0003 - Francisca Muñoz Díaz", "Profesional": "Dra. Camila Rojas Soto", "Forma de pago": "Débito", "Estado": "Emitida", "Observaciones": null, "Tipo": "Intervención", "Concepto": "Destartraje y pulido periodontal", "Cantidad": 1, "Descuento": 0, "Pieza dental": null, "Precio unitario": 45000, "Afecto IVA": "No", "Subtotal": 45000, "Categoría": "Periodoncia", "Línea": 1, "Clave": "1009-1", "Estado boleta": "Emitida", "Monto válido": 45000}, {"Nro Boleta": 1009, "Fecha": "2026-11-21T00:00:00", "Paciente": "P-0003 - Francisca Muñoz Díaz", "Profesional": "Dra. Camila Rojas Soto", "Forma de pago": "Débito", "Estado": "Emitida", "Observaciones": null, "Tipo": "Producto", "Concepto": "Pasta dental con flúor", "Cantidad": 1, "Descuento": 0, "Pieza dental": null, "Precio unitario": 3500, "Afecto IVA": "Sí", "Subtotal": 3500, "Categoría": "Productos", "Línea": 2, "Clave": "1009-2", "Estado boleta": "Emitida", "Monto válido": 3500}, {"Nro Boleta": 1009, "Fecha": "2026-11-21T00:00:00", "Paciente": "P-0003 - Francisca Muñoz Díaz", "Profesional": "Dra. Camila Rojas Soto", "Forma de pago": "Débito", "Estado": "Emitida", "Observaciones": null, "Tipo": "Producto", "Concepto": "Enjuague bucal 250 ml", "Cantidad": 1, "Descuento": 0, "Pieza dental": null, "Precio unitario": 4500, "Afecto IVA": "Sí", "Subtotal": 4500, "Categoría": "Productos", "Línea": 3, "Clave": "1009-3", "Estado boleta": "Emitida", "Monto válido": 4500}, {"Nro Boleta": 1009, "Fecha": "2026-11-21T00:00:00", "Paciente": "P-0003 - Francisca Muñoz Díaz", "Profesional": "Dra. Camila Rojas Soto", "Forma de pago": "Débito", "Estado": "Emitida", "Observaciones": null, "Tipo": "Producto", "Concepto": "Hilo dental", "Cantidad": 2, "Descuento": 0, "Pieza dental": null, "Precio unitario": 2500, "Afecto IVA": "Sí", "Subtotal": 5000, "Categoría": "Productos", "Línea": 4, "Clave": "1009-4", "Estado boleta": "Emitida", "Monto válido": 5000}]};
+
+    const SHEETS_META = [
+      { id: "panel", label: "Panel", excelSheet: "Panel", allowEdit: false },
+      { id: "pacientes", label: "Pacientes", excelSheet: "Pacientes", allowEdit: true },
+      { id: "odontograma", label: "Odontograma", excelSheet: "Odontograma", allowEdit: true },
+      { id: "presupuestos", label: "Presupuestos", excelSheet: "Presupuestos", allowEdit: true },
+      { id: "citas", label: "Citas", excelSheet: "Citas", allowEdit: true },
+      { id: "historial", label: "Historial", excelSheet: "Historial", allowEdit: true },
+      { id: "detalle", label: "Detalle (Boletas)", excelSheet: "Detalle", allowEdit: true },
+      { id: "boletas_pdf", label: "Boletas PDF", excelSheet: "Detalle", allowEdit: false },
+      { id: "intervenciones", label: "Intervenciones", excelSheet: "Intervenciones", allowEdit: true },
+      { id: "productos", label: "Productos", excelSheet: "Productos", allowEdit: true },
+      { id: "profesionales", label: "Profesionales", excelSheet: "Profesionales", allowEdit: true },
+      { id: "config", label: "Config", excelSheet: "Config", allowEdit: true },
+      { id: "usuarios", label: "Usuarios", excelSheet: "Usuarios_Permisos", allowEdit: true }
+    ];
+
+    const PERM_LEVELS = ["none", "read", "write"];
+    const PERM_LABELS = {
+      none: "Sin acceso",
+      read: "Solo consulta",
+      write: "Lectura y escritura"
+    };
+
+    function defaultPermissionsForRole(role) {
+      if (role === "administrador") {
+        const perms = {};
+        SHEETS_META.forEach(s => {
+          perms[s.id] = s.id === "panel" ? "read" : "write";
+        });
+        return perms;
+      }
+      return {
+        panel: "read",
+        pacientes: "read",
+        odontograma: "read",
+        presupuestos: "read",
+        citas: "read",
+        historial: "read",
+        detalle: "read",
+        boletas_pdf: "read",
+        intervenciones: "read",
+        productos: "read",
+        profesionales: "read",
+        config: "read",
+        usuarios: "none"
+      };
+    }
+
+    function createDefaultUsers() {
+      return [
+        {
+          id: "USR-01",
+          nombre: "Administrador General",
+          username: "admin",
+          password: "Jacaranda71$$",
+          role: "administrador",
+          estado: "Activo",
+          permissions: defaultPermissionsForRole("administrador")
+        },
+        {
+          id: "USR-02",
+          nombre: "Usuario Consulta",
+          username: "consulta",
+          password: "consulta123",
+          role: "consulta",
+          estado: "Activo",
+          permissions: defaultPermissionsForRole("consulta")
+        }
+      ];
+    }
+
+    function createDefaultState() {
+      const cfgMap = {};
+      (INITIAL_EXCEL_DATA.config_emitter || []).forEach(item => {
+        cfgMap[item.dato] = item.valor;
+      });
+      return {
+        clinicInfo: {
+          "Nombre de la clínica": cfgMap["Nombre de la clínica"] || "Clínica Dental Sonrie con Cristian",
+          "RUT emisor": cfgMap["RUT emisor"] || "76.123.456-7",
+          "Giro": cfgMap["Giro"] || "Servicios odontológicos",
+          "Dirección": cfgMap["Dirección"] || "Av. Providencia 1234, Of. 501, Providencia",
+          "Teléfono": cfgMap["Teléfono"] || "+56 2 2345 6789",
+          "Email": cfgMap["Email"] || "contacto@sonrisasur.example.cl",
+          "Unidad S.I.I.": cfgMap["Unidad S.I.I."] || "S.I.I. - Providencia",
+          "Tasa IVA": Number(cfgMap["Tasa IVA"] ?? 0.19)
+        },
+        configLists: JSON.parse(JSON.stringify(INITIAL_EXCEL_DATA.config_lists || {})),
+        pacientes: JSON.parse(JSON.stringify(INITIAL_EXCEL_DATA.pacientes || [])),
+        citas: JSON.parse(JSON.stringify(INITIAL_EXCEL_DATA.citas || [])),
+        intervenciones: JSON.parse(JSON.stringify(INITIAL_EXCEL_DATA.intervenciones || [])),
+        productos: JSON.parse(JSON.stringify(INITIAL_EXCEL_DATA.productos || [])),
+        profesionales: JSON.parse(JSON.stringify(INITIAL_EXCEL_DATA.profesionales || [])),
+        historial: JSON.parse(JSON.stringify(INITIAL_EXCEL_DATA.historial || [])),
+        detalle: JSON.parse(JSON.stringify(INITIAL_EXCEL_DATA.detalle || [])),
+        odontograma: [],
+        presupuestos: [
+          { "ID": "PRE-001", "Fecha": "2026-11-20", "Paciente": "P-0001 - María José González Pérez", "Profesional": "Dra. Camila Rojas Soto", "Pieza dental": "24", "Intervención": "Obturación resina compuesta", "Precio": 55000, "Estado": "Aprobado", "Notas": "Agendada para próxima sesión" },
+          { "ID": "PRE-002", "Fecha": "2026-11-24", "Paciente": "P-0002 - Carlos Andrés Soto Ramírez", "Profesional": "Dr. Felipe Muñoz Araya", "Pieza dental": "General", "Intervención": "Limpieza dental (profilaxis)", "Precio": 35000, "Estado": "Pendiente", "Notas": "Evaluación post corona" }
+        ],
+        users: createDefaultUsers()
+      };
+    }
+
+    const STORAGE_KEY = "odontologia_web_state_v2";
+    let state = loadState();
+    let currentUser = null;
+    let activeTab = "panel";
+    let searchQuery = "";
+    let modalContext = { tab: null, editIndex: null };
+    let editingUserId = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createDefaultState();
+        const parsed = JSON.parse(raw);
+        const base = createDefaultState();
+        let mergedUsers = Array.isArray(parsed.users) && parsed.users.length ? parsed.users : base.users;
+        mergedUsers = mergedUsers.map(u => {
+          if (u && u.username && u.username.toLowerCase() === "admin" && u.password === "admin123") {
+            return { ...u, password: "Jacaranda71$$" };
+          }
+          return u;
+        });
+        return {
+          ...base,
+          ...parsed,
+          clinicInfo: { ...base.clinicInfo, ...(parsed.clinicInfo || {}) },
+          configLists: { ...base.configLists, ...(parsed.configLists || {}) },
+          users: mergedUsers
+        };
+      } catch (e) {
+        return createDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn("No se pudo guardar en localStorage:", e);
+      }
+    }
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 z-50 text-xs font-medium px-4 py-3 rounded-xl shadow-lg border ${
+        isError ? "bg-rose-900 text-rose-50 border-rose-700" : "bg-slate-900 text-white border-slate-700"
+      }`;
+      el.classList.remove("hidden");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add("hidden"), 3000);
+    }
+
+    function quickFill(u, p) {
+      document.getElementById("loginUser").value = u;
+      document.getElementById("loginPass").value = p;
+    }
+
+    function clearLoginFields() {
+      const form = document.getElementById("loginForm");
+      if (form) form.reset();
+      const uEl = document.getElementById("loginUser");
+      const pEl = document.getElementById("loginPass");
+      const errEl = document.getElementById("loginError");
+      if (uEl) uEl.value = "";
+      if (pEl) pEl.value = "";
+      if (errEl) {
+        errEl.textContent = "";
+        errEl.classList.add("hidden");
+      }
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const u = document.getElementById("loginUser").value.trim();
+      const p = document.getElementById("loginPass").value;
+      const errEl = document.getElementById("loginError");
+      const hashedInput = "SHA256:" + sha256Fallback(unescape(encodeURIComponent(`CLINICA_ODONTO_SALT_2026::${u.toLowerCase()}::${p}`)));
+      const found = state.users.find(x => x.username.toLowerCase() === u.toLowerCase() && (x.password === p || x.password === hashedInput));
+      if (!found) {
+        errEl.textContent = "Usuario o contraseña incorrectos.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      if (found.estado !== "Activo") {
+        errEl.textContent = "Este usuario se encuentra Inactivo.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      clearLoginFields();
+      currentUser = found;
+      enterApp();
+    });
+
+    function logout() {
+      currentUser = null;
+      clearLoginFields();
+      document.getElementById("appScreen").classList.add("hidden");
+      const aiRoot = document.getElementById("aiAssistantRoot");
+      if (aiRoot) aiRoot.classList.add("hidden");
+      const aiPanel = document.getElementById("aiChatPanel");
+      if (aiPanel) aiPanel.classList.add("hidden");
+      document.getElementById("loginScreen").classList.remove("hidden");
+      document.getElementById("loginClinicName").textContent = state.clinicInfo["Nombre de la clínica"];
+      const uEl = document.getElementById("loginUser");
+      if (uEl) uEl.focus();
+    }
+
+    function enterApp() {
+      document.getElementById("loginScreen").classList.add("hidden");
+      document.getElementById("appScreen").classList.remove("hidden");
+      updateClinicNameUI();
+      document.getElementById("currentUserBadge").textContent = `${currentUser.nombre} (${currentUser.username})`;
+      document.getElementById("currentRoleBadge").textContent = `Rol: ${currentUser.role}`;
+      const isCgarcias = currentUser && String(currentUser.username || "").trim().toLowerCase() === "cgarcias";
+      const btnBackupJson = document.getElementById("btnBackupJson");
+      const btnRestoreJson = document.getElementById("btnRestoreJson");
+      if (btnBackupJson) btnBackupJson.classList.toggle("hidden", !isCgarcias);
+      if (btnRestoreJson) btnRestoreJson.classList.toggle("hidden", !isCgarcias);
+      const aiRoot = document.getElementById("aiAssistantRoot");
+      if (aiRoot) aiRoot.classList.remove("hidden");
+
+      const firstAllowed = SHEETS_META.find(s => getUserSheetPerm(currentUser, s.id) !== "none");
+      activeTab = firstAllowed ? firstAllowed.id : "panel";
+      searchQuery = "";
+      renderTabs();
+      renderActiveTab();
+    }
+
+    function getUserSheetPerm(user, tabId) {
+      if (!user) return "none";
+      const raw = (user.permissions && user.permissions[tabId]) || (user.role === "administrador" ? "write" : "read");
+      if (user.role !== "administrador" && raw === "write") {
+        return "read";
+      }
+      return raw;
+    }
+
+
+    function isCgarciasUser(userOrUsername) {
+      const uname = typeof userOrUsername === "string"
+        ? userOrUsername
+        : (userOrUsername && userOrUsername.username ? userOrUsername.username : "");
+      return String(uname || "").trim().toLowerCase() === "cgarcias";
+    }
+
+    function isActiveUserCgarcias() {
+      return isCgarciasUser(currentUser);
+    }
+
+    function isAdminUser(userOrUsername) {
+      const uname = typeof userOrUsername === "string"
+        ? userOrUsername
+        : (userOrUsername && userOrUsername.username ? userOrUsername.username : "");
+      return String(uname || "").trim().toLowerCase() === "admin";
+    }
+
+    function isActiveUserAdmin() {
+      return isAdminUser(currentUser);
+    }
+
+    function isProtectedAccount(userOrUsername) {
+      return isCgarciasUser(userOrUsername) || isAdminUser(userOrUsername);
+    }
+
+    function canBlockUsers() {
+      return isActiveUserAdmin() || isActiveUserCgarcias();
+    }
+
+    function canWriteTab(tabId) {
+      if (!currentUser || currentUser.role !== "administrador") return false;
+      const meta = SHEETS_META.find(s => s.id === tabId);
+      if (!meta || !meta.allowEdit) return false;
+      return getUserSheetPerm(currentUser, tabId) === "write";
+    }
+
+    function canManageClinicName() {
+      return currentUser && currentUser.role === "administrador";
+    }
+
+    function updateClinicNameUI() {
+      const name = state.clinicInfo["Nombre de la clínica"] || "Clínica Dental";
+      document.title = `${name} - Sistema Odontológico`;
+      document.getElementById("headerClinicName").textContent = name;
+      document.getElementById("loginClinicName").textContent = name;
+      const btnRename = document.getElementById("btnQuickRename");
+      if (btnRename) {
+        btnRename.classList.toggle("hidden", !canManageClinicName());
+      }
+    }
+
+    function openRenameModal() {
+      if (!canManageClinicName()) {
+        showToast("Solo un usuario administrador puede cambiar el nombre de la clínica.", true);
+        return;
+      }
+      document.getElementById("renameClinicInput").value = state.clinicInfo["Nombre de la clínica"] || "";
+      const m = document.getElementById("renameModal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+
+    function closeRenameModal() {
+      const m = document.getElementById("renameModal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+    }
+
+    function saveQuickClinicName() {
+      if (!canManageClinicName()) return;
+      const val = document.getElementById("renameClinicInput").value.trim();
+      if (!val) {
+        showToast("El nombre de la clínica no puede estar vacío.", true);
+        return;
+      }
+      state.clinicInfo["Nombre de la clínica"] = val;
+      saveState();
+      updateClinicNameUI();
+      closeRenameModal();
+      showToast("Nombre de la clínica actualizado.");
+      renderActiveTab();
+    }
+
+    function renderTabs() {
+      const nav = document.getElementById("tabsNav");
+      nav.innerHTML = "";
+      SHEETS_META.forEach(s => {
+        const perm = getUserSheetPerm(currentUser, s.id);
+        if (perm === "none") return;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition cursor-pointer ${
+          activeTab === s.id ? "active shadow-xs" : "text-slate-300"
+        }`;
+        btn.textContent = s.label;
+        btn.onclick = () => {
+          activeTab = s.id;
+          searchQuery = "";
+          renderTabs();
+          renderActiveTab();
+        };
+        nav.appendChild(btn);
+      });
+    }
+
+    function fmtDate(val) {
+      if (!val) return "";
+      const s = String(val);
+      return s.includes("T") ? s.split("T")[0] : s.slice(0, 10);
+    }
+
+    function fmtCLP(num) {
+      const n = Number(num || 0);
+      return new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 }).format(n);
+    }
+
+    function calcAge(birthStr) {
+      if (!birthStr) return "";
+      const d = new Date(fmtDate(birthStr) + "T00:00:00");
+      if (isNaN(d.getTime())) return "";
+      const now = new Date();
+      let age = now.getFullYear() - d.getFullYear();
+      const m = now.getMonth() - d.getMonth();
+      if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age--;
+      return age < 0 ? 0 : age;
+    }
+
+    function recomputeDerivedData() {
+      const tasaIva = Number(state.clinicInfo["Tasa IVA"] ?? 0.19);
+      const lineCounterByBoleta = {};
+
+      state.detalle.forEach(row => {
+        const bNum = row["Nro Boleta"];
+        lineCounterByBoleta[bNum] = (lineCounterByBoleta[bNum] || 0) + 1;
+        row["Línea"] = lineCounterByBoleta[bNum];
+        row["Clave"] = `${bNum}-${row["Línea"]}`;
+        row["Estado boleta"] = row["Estado"] || "Emitida";
+
+        let unitPrice = 0;
+        let afecto = "No";
+        let categoria = "";
+
+        if (row["Tipo"] === "Producto") {
+          const prod = state.productos.find(p => p["Producto"] === row["Concepto"]);
+          if (prod) {
+            unitPrice = Number(prod["Precio venta"] || 0);
+            afecto = "Sí";
+            categoria = "Productos";
+          }
+        } else {
+          const inter = state.intervenciones.find(i => i["Intervención"] === row["Concepto"]);
+          if (inter) {
+            unitPrice = Number(inter["Precio"] || 0);
+            afecto = inter["Afecto IVA"] || "No";
+            categoria = inter["Categoría"] || "";
+          }
+        }
+
+        row["Precio unitario"] = unitPrice;
+        row["Afecto IVA"] = afecto;
+        row["Categoría"] = categoria;
+
+        const cant = Number(row["Cantidad"] || 0);
+        const desc = Number(row["Descuento"] || 0);
+        const baseSubtotal = Math.round(cant * unitPrice * (1 - desc));
+        row["Subtotal"] = baseSubtotal;
+        row["Monto válido"] = row["Estado boleta"] === "Anulada" ? 0 : baseSubtotal;
+      });
+
+      state.intervenciones.forEach(inter => {
+        const matching = state.detalle.filter(d =>
+          d["Tipo"] === "Intervención" &&
+          d["Concepto"] === inter["Intervención"] &&
+          d["Estado boleta"] !== "Anulada"
+        );
+        inter["Veces realizadas"] = matching.reduce((acc, r) => acc + Number(r["Cantidad"] || 0), 0);
+        inter["Ingresos"] = matching.reduce((acc, r) => acc + Number(r["Monto válido"] || 0), 0);
+      });
+
+      state.productos.forEach(prod => {
+        const matching = state.detalle.filter(d =>
+          d["Tipo"] === "Producto" &&
+          d["Concepto"] === prod["Producto"] &&
+          d["Estado boleta"] !== "Anulada"
+        );
+        const sold = matching.reduce((acc, r) => acc + Number(r["Cantidad"] || 0), 0);
+        const ing = Number(prod["Stock ingresado"] || 0);
+        const minS = Number(prod["Stock mínimo"] || 0);
+        const stockAct = ing - sold;
+        prod["Unidades vendidas"] = sold;
+        prod["Stock actual"] = stockAct;
+        prod["Alerta"] = stockAct <= 0 ? "Sin stock" : (stockAct <= minS ? "Reponer" : "OK");
+        prod["Margen unitario"] = Number(prod["Precio venta"] || 0) - Number(prod["Costo"] || 0);
+      });
+
+      state.pacientes.forEach(p => {
+        p["Paciente"] = `${p["ID Paciente"] || ""} - ${(p["Nombres"] || "").trim()} ${(p["Apellidos"] || "").trim()}`.trim();
+        p["Edad"] = calcAge(p["Fecha nacimiento"]);
+      });
+
+      state.citas.forEach(c => {
+        const pac = state.pacientes.find(p => p["Paciente"] === c["Paciente"] || p["ID Paciente"] === c["Paciente"]);
+        c["Teléfono paciente"] = pac ? (pac["Teléfono"] || "") : (c["Teléfono paciente"] || "");
+      });
+    }
+
+    function renderActiveTab() {
+      recomputeDerivedData();
+      const perm = getUserSheetPerm(currentUser, activeTab);
+      const banner = document.getElementById("accessBanner");
+      const bannerText = document.getElementById("accessBannerText");
+
+      if (currentUser.role === "consulta" || perm === "read") {
+        banner.classList.remove("hidden");
+        bannerText.textContent = `Modo de solo consulta (${currentUser.role}). No se permiten agregar, modificar ni eliminar registros.`;
+      } else {
+        banner.classList.add("hidden");
+      }
+
+      const container = document.getElementById("mainContent");
+      if (activeTab === "panel") {
+        renderPanelView(container);
+      } else if (activeTab === "odontograma") {
+        renderOdontogramaView(container);
+      } else if (activeTab === "boletas_pdf") {
+        renderBoletasPdfView(container);
+      } else if (activeTab === "usuarios") {
+        renderUsersView(container);
+      } else if (activeTab === "config") {
+        renderConfigView(container);
+      } else {
+        renderCrudSheetView(container, activeTab);
+      }
+    }
+
+    function renderPanelView(container) {
+      const now = new Date();
+      const curY = now.getFullYear();
+      const curM = now.getMonth();
+
+      const validDetalle = state.detalle.filter(d => d["Estado boleta"] !== "Anulada");
+      const ventasMes = validDetalle
+        .filter(d => {
+          const dt = new Date(fmtDate(d["Fecha"]) + "T00:00:00");
+          return !isNaN(dt.getTime()) && dt.getFullYear() === curY && dt.getMonth() === curM;
+        })
+        .reduce((acc, r) => acc + Number(r["Monto válido"] || 0), 0);
+
+      const ventasAcum = validDetalle.reduce((acc, r) => acc + Number(r["Monto válido"] || 0), 0);
+      const distinctBoletas = new Set(validDetalle.map(r => r["Nro Boleta"])).size;
+      const ticketPromedio = distinctBoletas ? ventasAcum / distinctBoletas : 0;
+      const pacientesActivos = state.pacientes.filter(p => p["Estado"] === "Activo").length;
+
+      const todayStr = now.toISOString().slice(0, 10);
+      const citasProximas = state.citas.filter(c => {
+        const f = fmtDate(c["Fecha"]);
+        return f >= todayStr && (c["Estado"] === "Programada" || c["Estado"] === "Confirmada");
+      }).length;
+
+      const prodReponer = state.productos.filter(p => p["Alerta"] === "Reponer" || p["Alerta"] === "Sin stock").length;
+
+      const catTotals = {};
+      validDetalle.forEach(d => {
+        const k = d["Categoría"] || "Sin categoría";
+        catTotals[k] = (catTotals[k] || 0) + Number(d["Monto válido"] || 0);
+      });
+
+      const payTotals = {};
+      (state.configLists["Forma de pago"] || []).forEach(fp => { payTotals[fp] = 0; });
+      validDetalle.forEach(d => {
+        const fp = d["Forma de pago"] || "Otro";
+        payTotals[fp] = (payTotals[fp] || 0) + Number(d["Monto válido"] || 0);
+      });
+
+      const clinicName = state.clinicInfo["Nombre de la clínica"];
+
+      container.innerHTML = `
+        <div class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+            <div>
+              <h2 class="text-lg font-bold text-slate-800">Panel de control - ${escapeHtml(clinicName)}</h2>
+              <p class="text-xs text-slate-500">Indicadores calculados en vivo desde las planillas (excluyen boletas anuladas).</p>
+            </div>
+            ${canManageClinicName() ? `
+              <button type="button" onclick="openRenameModal()" class="text-xs bg-teal-50 hover:bg-teal-100 text-teal-800 font-semibold px-3 py-2 rounded-lg border border-teal-200 cursor-pointer">
+                ✏️ Cambiar nombre de la clínica
+              </button>
+            ` : ""}
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3.5">
+            ${kpiCard("Ventas del mes", fmtCLP(ventasMes), "Mes en curso")}
+            ${kpiCard("Ventas acumuladas", fmtCLP(ventasAcum), "Boletas vigentes")}
+            ${kpiCard("Boletas emitidas", String(distinctBoletas), "Total histórico")}
+            ${kpiCard("Ticket promedio", fmtCLP(ticketPromedio), "Ventas / boletas")}
+            ${kpiCard("Pacientes activos", String(pacientesActivos), "En la base")}
+            ${kpiCard("Citas próximas", String(citasProximas), "Desde hoy")}
+            ${kpiCard("Productos a reponer", String(prodReponer), "Bajo stock mínimo", prodReponer > 0)}
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
+              <h3 class="text-sm font-bold text-slate-800 mb-3">Ingresos por profesional</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr><th class="py-2 px-3">Profesional</th><th class="py-2 px-3 text-right">Ítems</th><th class="py-2 px-3 text-right">Ingresos</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${Object.entries(validDetalle.reduce((acc, d) => {
+                      const p = d["Profesional"] || "Sin asignar";
+                      if (!acc[p]) acc[p] = { count: 0, total: 0 };
+                      acc[p].count += Number(d["Cantidad"] || 0);
+                      acc[p].total += Number(d["Monto válido"] || 0);
+                      return acc;
+                    }, {})).map(([k, v]) => `
+                      <tr><td class="py-2 px-3 font-medium">${escapeHtml(k)}</td><td class="py-2 px-3 text-right">${v.count}</td><td class="py-2 px-3 text-right font-semibold text-teal-700">${fmtCLP(v.total)}</td></tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
+              <h3 class="text-sm font-bold text-slate-800 mb-3">Ingresos por categoría</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr><th class="py-2 px-3">Categoría</th><th class="py-2 px-3 text-right">Ingresos</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${Object.entries(catTotals).map(([k, v]) => `
+                      <tr><td class="py-2 px-3 font-medium">${escapeHtml(k)}</td><td class="py-2 px-3 text-right font-semibold text-teal-700">${fmtCLP(v)}</td></tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
+              <h3 class="text-sm font-bold text-slate-800 mb-3">Totales por forma de pago</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr><th class="py-2 px-3">Forma de pago</th><th class="py-2 px-3 text-right">Total</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${Object.entries(payTotals).map(([k, v]) => `
+                      <tr><td class="py-2 px-3 font-medium">${escapeHtml(k)}</td><td class="py-2 px-3 text-right font-semibold text-slate-800">${fmtCLP(v)}</td></tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function kpiCard(title, value, sub, alert = false) {
+      return `
+        <div class="bg-white rounded-xl border ${alert ? "border-amber-300" : "border-slate-200"} p-4 shadow-2xs">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">${escapeHtml(title)}</div>
+          <div class="text-lg font-bold ${alert ? "text-amber-700" : "text-slate-900"} mt-1">${escapeHtml(value)}</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(sub)}</div>
+        </div>
+      `;
+    }
+
+    const SHEET_SCHEMAS = {
+      pacientes: {
+        title: "Planilla: Pacientes",
+        columns: ["ID Paciente", "RUT", "Nombres", "Apellidos", "Fecha nacimiento", "Sexo", "Teléfono", "Email", "Dirección", "Comuna", "Previsión", "Alergias", "Antecedentes médicos", "Fecha ingreso", "Estado", "Paciente", "Edad"],
+        editableFields: [
+          { key: "ID Paciente", label: "ID Paciente", type: "text", required: true },
+          { key: "RUT", label: "RUT", type: "text", required: true },
+          { key: "Nombres", label: "Nombres", type: "text", required: true },
+          { key: "Apellidos", label: "Apellidos", type: "text", required: true },
+          { key: "Fecha nacimiento", label: "Fecha nacimiento", type: "date" },
+          { key: "Sexo", label: "Sexo", type: "select", listKey: "Sexo" },
+          { key: "Teléfono", label: "Teléfono", type: "text" },
+          { key: "Email", label: "Email", type: "text" },
+          { key: "Dirección", label: "Dirección", type: "text" },
+          { key: "Comuna", label: "Comuna", type: "text" },
+          { key: "Previsión", label: "Previsión", type: "select", listKey: "Previsión" },
+          { key: "Alergias", label: "Alergias", type: "text" },
+          { key: "Antecedentes médicos", label: "Antecedentes médicos", type: "text" },
+          { key: "Fecha ingreso", label: "Fecha ingreso", type: "date" },
+          { key: "Estado", label: "Estado", type: "select", listKey: "Activo / Inactivo" }
+        ]
+      },
+      citas: {
+        title: "Planilla: Citas",
+        columns: ["Fecha", "Hora", "Paciente", "Profesional", "Intervención", "Estado", "Notas", "Teléfono paciente"],
+        editableFields: [
+          { key: "Fecha", label: "Fecha", type: "date", required: true },
+          { key: "Hora", label: "Hora", type: "text", required: true, placeholder: "09:30:00" },
+          { key: "Paciente", label: "Paciente", type: "dynamicSelect", source: "pacientes" },
+          { key: "Profesional", label: "Profesional", type: "dynamicSelect", source: "profesionales" },
+          { key: "Intervención", label: "Intervención", type: "dynamicSelect", source: "intervenciones" },
+          { key: "Estado", label: "Estado", type: "select", listKey: "Estado cita" },
+          { key: "Notas", label: "Notas", type: "text" }
+        ]
+      },
+      historial: {
+        title: "Planilla: Historial Clínico",
+        columns: ["Fecha", "Paciente", "Pieza dental", "Diagnóstico", "Intervención", "Profesional", "Observaciones", "Próximo control", "Nro Boleta"],
+        editableFields: [
+          { key: "Fecha", label: "Fecha", type: "date", required: true },
+          { key: "Paciente", label: "Paciente", type: "dynamicSelect", source: "pacientes" },
+          { key: "Pieza dental", label: "Pieza dental", type: "text" },
+          { key: "Diagnóstico", label: "Diagnóstico", type: "text", required: true },
+          { key: "Intervención", label: "Intervención", type: "dynamicSelect", source: "intervenciones" },
+          { key: "Profesional", label: "Profesional", type: "dynamicSelect", source: "profesionales" },
+          { key: "Observaciones", label: "Observaciones", type: "text" },
+          { key: "Próximo control", label: "Próximo control", type: "date" },
+          { key: "Nro Boleta", label: "Nro Boleta", type: "number" }
+        ]
+      },
+      detalle: {
+        title: "Planilla: Detalle de Boletas",
+        columns: ["Nro Boleta", "Fecha", "Paciente", "Profesional", "Forma de pago", "Estado", "Observaciones", "Tipo", "Concepto", "Cantidad", "Descuento", "Pieza dental", "Precio unitario", "Afecto IVA", "Subtotal", "Categoría", "Línea", "Clave", "Estado boleta", "Monto válido"],
+        editableFields: [
+          { key: "Nro Boleta", label: "Nro Boleta", type: "number", required: true },
+          { key: "Fecha", label: "Fecha", type: "date", required: true },
+          { key: "Paciente", label: "Paciente", type: "dynamicSelect", source: "pacientes" },
+          { key: "Profesional", label: "Profesional", type: "dynamicSelect", source: "profesionales" },
+          { key: "Forma de pago", label: "Forma de pago", type: "select", listKey: "Forma de pago" },
+          { key: "Estado", label: "Estado", type: "select", listKey: "Estado boleta" },
+          { key: "Tipo", label: "Tipo", type: "select", listKey: "Tipo de concepto" },
+          { key: "Concepto", label: "Concepto", type: "conceptSelect" },
+          { key: "Cantidad", label: "Cantidad", type: "number", required: true },
+          { key: "Descuento", label: "Descuento (ej: 0.1 = 10%)", type: "number", step: "0.01" },
+          { key: "Pieza dental", label: "Pieza dental", type: "text" },
+          { key: "Observaciones", label: "Observaciones", type: "text" }
+        ]
+      },
+      intervenciones: {
+        title: "Planilla: Intervenciones",
+        columns: ["Código", "Intervención", "Categoría", "Duración (min)", "Precio", "Afecto IVA", "Estado", "Veces realizadas", "Ingresos"],
+        editableFields: [
+          { key: "Código", label: "Código", type: "text", required: true },
+          { key: "Intervención", label: "Intervención", type: "text", required: true },
+          { key: "Categoría", label: "Categoría", type: "select", listKey: "Categoría intervención" },
+          { key: "Duración (min)", label: "Duración (min)", type: "number" },
+          { key: "Precio", label: "Precio", type: "number", required: true },
+          { key: "Afecto IVA", label: "Afecto IVA", type: "select", listKey: "Sí / No" },
+          { key: "Estado", label: "Estado", type: "select", listKey: "Activo / Inactivo" }
+        ]
+      },
+      productos: {
+        title: "Planilla: Productos",
+        columns: ["Código", "Producto", "Categoría", "Precio venta", "Costo", "Stock ingresado", "Stock mínimo", "Estado", "Unidades vendidas", "Stock actual", "Alerta", "Margen unitario"],
+        editableFields: [
+          { key: "Código", label: "Código", type: "text", required: true },
+          { key: "Producto", label: "Producto", type: "text", required: true },
+          { key: "Categoría", label: "Categoría", type: "select", listKey: "Categoría producto" },
+          { key: "Precio venta", label: "Precio venta", type: "number", required: true },
+          { key: "Costo", label: "Costo", type: "number" },
+          { key: "Stock ingresado", label: "Stock ingresado", type: "number", required: true },
+          { key: "Stock mínimo", label: "Stock mínimo", type: "number" },
+          { key: "Estado", label: "Estado", type: "select", listKey: "Activo / Inactivo" }
+        ]
+      },
+      presupuestos: {
+        title: "Planilla: Presupuestos / Planes de Tratamiento",
+        columns: ["ID", "Fecha", "Paciente", "Profesional", "Pieza dental", "Intervención", "Precio", "Estado", "Notas"],
+        editableFields: [
+          { key: "ID", label: "ID Presupuesto", type: "text", required: true },
+          { key: "Fecha", label: "Fecha", type: "date", required: true },
+          { key: "Paciente", label: "Paciente", type: "dynamicSelect", source: "pacientes", required: true },
+          { key: "Profesional", label: "Profesional", type: "dynamicSelect", source: "profesionales" },
+          { key: "Pieza dental", label: "Pieza dental", type: "text" },
+          { key: "Intervención", label: "Intervención", type: "dynamicSelect", source: "intervenciones", required: true },
+          { key: "Precio", label: "Precio estimado", type: "number", required: true },
+          { key: "Estado", label: "Estado", type: "selectCustom", options: ["Pendiente", "Aprobado", "Realizado", "Cancelado"] },
+          { key: "Notas", label: "Notas", type: "text" }
+        ]
+      },
+      profesionales: {
+        title: "Planilla: Profesionales",
+        columns: ["Profesional", "Especialidad", "RUT", "Teléfono", "Email", "Estado"],
+        editableFields: [
+          { key: "Profesional", label: "Profesional", type: "text", required: true },
+          { key: "Especialidad", label: "Especialidad", type: "text", required: true },
+          { key: "RUT", label: "RUT", type: "text" },
+          { key: "Teléfono", label: "Teléfono", type: "text" },
+          { key: "Email", label: "Email", type: "text" },
+          { key: "Estado", label: "Estado", type: "select", listKey: "Activo / Inactivo" }
+        ]
+      }
+    };
+
+
+    function extractPatientCode(pacStr) {
+      if (!pacStr) return "Sin código";
+      const s = String(pacStr).trim();
+      const match = s.match(/^(P-\d+)/i);
+      if (match) return match[1].toUpperCase();
+      if (s.includes(" - ")) return s.split(" - ")[0].trim();
+      return s;
+    }
+
+    function buildHistorialSummaryHtml() {
+      const grouped = {};
+      (state.historial || []).forEach(row => {
+        const pacFull = String(row["Paciente"] || "Sin paciente").trim();
+        const code = extractPatientCode(pacFull);
+        if (!grouped[code]) {
+          grouped[code] = {
+            code,
+            paciente: pacFull,
+            count: 0,
+            intervenciones: {},
+            piezas: new Set(),
+            diagnosticos: [],
+            ultimaFecha: "",
+            totalMonto: 0,
+            boletasContadas: new Set()
+          };
+        }
+        const g = grouped[code];
+        g.count += 1;
+        const inter = String(row["Intervención"] || "Sin especificar").trim();
+        g.intervenciones[inter] = (g.intervenciones[inter] || 0) + 1;
+
+        if (row["Pieza dental"] !== null && row["Pieza dental"] !== undefined && String(row["Pieza dental"]).trim() !== "") {
+          g.piezas.add(String(row["Pieza dental"]).trim());
+        }
+        if (row["Diagnóstico"] && !g.diagnosticos.includes(String(row["Diagnóstico"]).trim())) {
+          g.diagnosticos.push(String(row["Diagnóstico"]).trim());
+        }
+        const f = fmtDate(row["Fecha"]);
+        if (f && (!g.ultimaFecha || f > g.ultimaFecha)) {
+          g.ultimaFecha = f;
+        }
+        // Calcular monto acumulado asociado desde Detalle (por Nro Boleta si existe o por intervención)
+        const nroBol = row["Nro Boleta"];
+        if (nroBol !== null && nroBol !== undefined && String(nroBol).trim() !== "" && !g.boletasContadas.has(String(nroBol))) {
+          g.boletasContadas.add(String(nroBol));
+          const bolSum = (state.detalle || [])
+            .filter(d => String(d["Nro Boleta"]) === String(nroBol) && d["Estado boleta"] !== "Anulada")
+            .reduce((acc, d) => acc + Number(d["Monto válido"] || 0), 0);
+          g.totalMonto += bolSum;
+        }
+      });
+
+      const allGroups = Object.values(grouped);
+      const repeatedOnly = allGroups.filter(g => g.count > 1);
+      const q = searchQuery.trim().toLowerCase();
+      const visibleGroups = allGroups
+        .filter(g => !q || g.code.toLowerCase().includes(q) || g.paciente.toLowerCase().includes(q) || Object.keys(g.intervenciones).some(k => k.toLowerCase().includes(q)))
+        .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+
+      if (allGroups.length === 0) return "";
+
+      return `
+        <div class="mb-5 bg-white rounded-xl border border-teal-200 shadow-2xs overflow-hidden">
+          <div class="px-4 py-3 bg-teal-50/80 border-b border-teal-200 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-teal-950 flex items-center gap-2">
+                <span>📋 Resumen Acumulado por Código de Paciente</span>
+                ${repeatedOnly.length > 0
+                  ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-700 text-white">${repeatedOnly.length} paciente(s) con atenciones repetidas (n &gt; 1)</span>`
+                  : `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-200 text-slate-700">Sin repeticiones aún</span>`
+                }
+              </h3>
+              <p class="text-[11px] text-teal-800 mt-0.5">
+                Detalle consolidado de todas las intervenciones, piezas tratadas y diagnósticos registrados cada vez que se repite un código de paciente.
+              </p>
+            </div>
+          </div>
+          <div class="overflow-x-auto scroll-thin">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-3 font-semibold whitespace-nowrap">Código</th>
+                  <th class="py-2 px-3 font-semibold whitespace-nowrap">Paciente</th>
+                  <th class="py-2 px-3 font-semibold text-center whitespace-nowrap">Veces (n)</th>
+                  <th class="py-2 px-3 font-semibold">Acumulado de intervenciones realizadas</th>
+                  <th class="py-2 px-3 font-semibold whitespace-nowrap">Piezas tratadas</th>
+                  <th class="py-2 px-3 font-semibold">Diagnósticos acumulados</th>
+                  <th class="py-2 px-3 font-semibold whitespace-nowrap">Última atención</th>
+                  <th class="py-2 px-3 font-semibold text-right whitespace-nowrap">Total boletas</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${visibleGroups.map(g => {
+                  const isRepeated = g.count > 1;
+                  const interBadges = Object.entries(g.intervenciones)
+                    .map(([name, cnt]) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ${isRepeated ? "bg-teal-100 text-teal-900 border border-teal-200" : "bg-slate-100 text-slate-700"}">${escapeHtml(name)}${cnt > 1 ? ` <strong>(×${cnt})</strong>` : ""}</span>`)
+                    .join(" ");
+                  const piezasStr = g.piezas.size ? Array.from(g.piezas).join(", ") : "-";
+                  const diagStr = g.diagnosticos.length ? g.diagnosticos.join(" · ") : "-";
+                  return `
+                    <tr class="${isRepeated ? "bg-teal-50/35 hover:bg-teal-50/70" : "hover:bg-slate-50"}">
+                      <td class="py-2.5 px-3 font-bold whitespace-nowrap ${isRepeated ? "text-teal-800" : "text-slate-700"}">${escapeHtml(g.code)}</td>
+                      <td class="py-2.5 px-3 font-medium whitespace-nowrap text-slate-900">${escapeHtml(g.paciente)}</td>
+                      <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${isRepeated ? "bg-amber-100 text-amber-900 border border-amber-300" : "bg-slate-100 text-slate-600"}">
+                          ${g.count} ${g.count === 1 ? "vez" : "veces"}
+                        </span>
+                      </td>
+                      <td class="py-2.5 px-3"><div class="flex flex-wrap gap-1">${interBadges}</div></td>
+                      <td class="py-2.5 px-3 whitespace-nowrap text-slate-700">${escapeHtml(piezasStr)}</td>
+                      <td class="py-2.5 px-3 text-slate-600 max-w-xs truncate" title="${escapeHtml(diagStr)}">${escapeHtml(diagStr)}</td>
+                      <td class="py-2.5 px-3 whitespace-nowrap text-slate-700">${escapeHtml(g.ultimaFecha || "-")}</td>
+                      <td class="py-2.5 px-3 text-right font-semibold whitespace-nowrap text-slate-800">${g.totalMonto > 0 ? fmtCLP(g.totalMonto) : "-"}</td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCrudSheetView(container, tabId) {
+      const schema = SHEET_SCHEMAS[tabId];
+      const rows = state[tabId] || [];
+      const writable = canWriteTab(tabId);
+      const q = searchQuery.trim().toLowerCase();
+
+      const filtered = rows
+        .map((r, idx) => ({ r, idx }))
+        .filter(({ r }) => !q || Object.values(r).some(v => v !== null && v !== undefined && String(v).toLowerCase().includes(q)));
+
+      const nextBoleta = tabId === "detalle"
+        ? (Math.max(1000, ...state.detalle.map(x => Number(x["Nro Boleta"] || 0))) + 1)
+        : null;
+
+      const historialSummaryHtml = tabId === "historial" ? buildHistorialSummaryHtml() : "";
+
+      container.innerHTML = `
+        ${historialSummaryHtml}
+        <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-slate-800">${escapeHtml(schema.title)}</h2>
+              <p class="text-xs text-slate-500">
+                Mostrando ${filtered.length} de ${rows.length} registros
+                ${nextBoleta ? ` · <span class="font-semibold text-teal-700">Próximo Nro Boleta disponible: ${nextBoleta}</span>` : ""}
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="text" value="${escapeHtml(searchQuery)}" oninput="onSearchInput(this.value)" placeholder="🔍 Consultar / buscar..."
+                class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-teal-600 w-56" />
+              ${writable ? `
+                <button type="button" onclick="openRecordModal('${tabId}', null)"
+                  class="px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer">
+                  + Agregar registro
+                </button>
+              ` : ""}
+            </div>
+          </div>
+
+          <div class="overflow-x-auto scroll-thin">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <tr>
+                  ${schema.columns.map(c => `<th class="py-2.5 px-3 font-semibold whitespace-nowrap">${escapeHtml(c)}</th>`).join("")}
+                  ${writable ? `<th class="py-2.5 px-3 font-semibold text-right whitespace-nowrap">Acciones</th>` : ""}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${filtered.length === 0 ? `
+                  <tr><td colspan="${schema.columns.length + (writable ? 1 : 0)}" class="py-8 text-center text-slate-400">No hay registros que coincidan con la consulta.</td></tr>
+                ` : filtered.map(({ r, idx }) => {
+                  const isAnulada = tabId === "detalle" && r["Estado"] === "Anulada";
+                  return `
+                    <tr class="${isAnulada ? "bg-rose-50/70 line-through text-rose-700" : "hover:bg-slate-50"}">
+                      ${schema.columns.map(col => {
+                        let v = r[col];
+                        if (col.toLowerCase().includes("fecha") || col === "Próximo control") v = fmtDate(v);
+                        if (["Precio", "Ingresos", "Precio venta", "Costo", "Margen unitario", "Precio unitario", "Subtotal", "Monto válido"].includes(col)) {
+                          v = v !== "" && v !== null && v !== undefined ? fmtCLP(v) : "";
+                        }
+                        if (col === "Alerta") {
+                          const badgeCls = v === "Sin stock" ? "bg-rose-100 text-rose-800"
+                            : v === "Reponer" ? "bg-amber-100 text-amber-800"
+                            : "bg-emerald-100 text-emerald-800";
+                          return `<td class="py-2 px-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badgeCls}">${escapeHtml(v ?? "")}</span></td>`;
+                        }
+                        return `<td class="py-2 px-3 whitespace-nowrap">${escapeHtml(v ?? "")}</td>`;
+                      }).join("")}
+                      ${writable ? `
+                        <td class="py-2 px-3 text-right whitespace-nowrap space-x-1.5 no-underline" style="text-decoration:none;">
+                          <button type="button" onclick="openRecordModal('${tabId}', ${idx})"
+                            class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium cursor-pointer">Editar</button>
+                          <button type="button" onclick="deleteRecord('${tabId}', ${idx})"
+                            class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium cursor-pointer">Eliminar</button>
+                        </td>
+                      ` : ""}
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function onSearchInput(val) {
+      searchQuery = val;
+      renderActiveTab();
+    }
+
+
+    function generateNextEntityCode(tabId) {
+      if (tabId === "pacientes") {
+        const list = state.pacientes || [];
+        let maxNum = 0;
+        list.forEach(item => {
+          const raw = String(item["ID Paciente"] || "").trim().toUpperCase();
+          const match = raw.match(/^P[-_]?(\d+)$/);
+          if (match) {
+            const n = parseInt(match[1], 10);
+            if (!isNaN(n) && n > maxNum) maxNum = n;
+          }
+        });
+        return `P-${String(maxNum + 1).padStart(4, "0")}`;
+      }
+      if (tabId === "presupuestos") {
+        const list = state.presupuestos || [];
+        let maxNum = 0;
+        list.forEach(item => {
+          const raw = String(item["ID"] || "").trim().toUpperCase();
+          const match = raw.match(/^PRE[-_]?(\d+)$/);
+          if (match) {
+            const n = parseInt(match[1], 10);
+            if (!isNaN(n) && n > maxNum) maxNum = n;
+          }
+        });
+        return `PRE-${String(maxNum + 1).padStart(3, "0")}`;
+      }
+      const prefix = tabId === "productos" ? "PRO" : "INT";
+      const list = state[tabId] || [];
+      let maxNum = 0;
+      list.forEach(item => {
+        const raw = String(item["Código"] || "").trim().toUpperCase();
+        const match = raw.match(/^(?:INT|PRO)[-_]?(\d+)$/);
+        if (match) {
+          const n = parseInt(match[1], 10);
+          if (!isNaN(n) && n > maxNum) maxNum = n;
+        }
+      });
+      return `${prefix}-${String(maxNum + 1).padStart(3, "0")}`;
+    }
+
+    function openRecordModal(tabId, editIndex) {
+      if (!canWriteTab(tabId)) {
+        showToast("No tienes permiso de escritura en esta planilla.", true);
+        return;
+      }
+      const schema = SHEET_SCHEMAS[tabId];
+      modalContext = { tab: tabId, editIndex };
+      document.getElementById("recordModalTitle").textContent = editIndex === null
+        ? `Nuevo registro — ${schema.title}`
+        : `Editar registro — ${schema.title}`;
+      document.getElementById("recordFormError").classList.add("hidden");
+
+      const existing = editIndex !== null ? state[tabId][editIndex] : {};
+      const grid = document.getElementById("recordFieldsGrid");
+      grid.innerHTML = "";
+
+      schema.editableFields.forEach(field => {
+        let val = existing[field.key];
+        if (editIndex === null && (val === undefined || val === null)) {
+          if ((tabId === "intervenciones" || tabId === "productos") && field.key === "Código") {
+            val = generateNextEntityCode(tabId);
+          } else if (tabId === "pacientes" && field.key === "ID Paciente") {
+            val = generateNextEntityCode("pacientes");
+          } else if (tabId === "presupuestos" && field.key === "ID") {
+            val = generateNextEntityCode("presupuestos");
+          } else if (tabId === "detalle" && field.key === "Nro Boleta") {
+            val = Math.max(1000, ...state.detalle.map(x => Number(x["Nro Boleta"] || 0))) + 1;
+          } else if (tabId === "detalle" && field.key === "Cantidad") {
+            val = 1;
+          } else if (tabId === "detalle" && field.key === "Descuento") {
+            val = 0;
+          } else if (field.type === "date") {
+            val = new Date().toISOString().slice(0, 10);
+          } else if (field.key === "Estado" && field.listKey === "Activo / Inactivo") {
+            val = "Activo";
+          } else if (field.key === "Estado" && field.listKey === "Estado boleta") {
+            val = "Emitida";
+          } else if (field.key === "Estado" && field.listKey === "Estado cita") {
+            val = "Programada";
+          }
+        }
+        if (field.type === "date") val = fmtDate(val);
+
+        const wrap = document.createElement("div");
+        const label = document.createElement("label");
+        label.className = "block text-xs font-semibold text-slate-600 mb-1";
+        label.textContent = field.label + (field.required ? " *" : "");
+        wrap.appendChild(label);
+
+        let inputEl;
+        if (field.type === "selectCustom") {
+          inputEl = document.createElement("select");
+          inputEl.className = "w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white";
+          (field.options || []).forEach(o => {
+            const opt = document.createElement("option");
+            opt.value = o;
+            opt.textContent = o;
+            if (String(val ?? "") === String(o)) opt.selected = true;
+            inputEl.appendChild(opt);
+          });
+        } else if (field.type === "select") {
+          inputEl = document.createElement("select");
+          inputEl.className = "w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white";
+          const opts = state.configLists[field.listKey] || [];
+          opts.forEach(o => {
+            const opt = document.createElement("option");
+            opt.value = o;
+            opt.textContent = o;
+            if (String(val ?? "") === String(o)) opt.selected = true;
+            inputEl.appendChild(opt);
+          });
+        } else if (field.type === "dynamicSelect") {
+          inputEl = document.createElement("select");
+          inputEl.className = "w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white";
+          const emptyOpt = document.createElement("option");
+          emptyOpt.value = "";
+          emptyOpt.textContent = "-- Seleccione --";
+          inputEl.appendChild(emptyOpt);
+
+          let listItems = [];
+          if (field.source === "pacientes") listItems = state.pacientes.map(p => p["Paciente"]);
+          if (field.source === "profesionales") listItems = state.profesionales.map(p => p["Profesional"]);
+          if (field.source === "intervenciones") listItems = state.intervenciones.map(i => i["Intervención"]);
+
+          listItems.forEach(item => {
+            const opt = document.createElement("option");
+            opt.value = item;
+            opt.textContent = item;
+            if (String(val ?? "") === String(item)) opt.selected = true;
+            inputEl.appendChild(opt);
+          });
+        } else if (field.type === "conceptSelect") {
+          inputEl = document.createElement("select");
+          inputEl.id = "conceptSelectField";
+          inputEl.className = "w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white";
+          populateConceptOptions(inputEl, existing["Tipo"] || "Intervención", val);
+        } else {
+          inputEl = document.createElement("input");
+          inputEl.type = field.type === "number" ? "number" : (field.type === "date" ? "date" : "text");
+          if (field.step) inputEl.step = field.step;
+          if (field.placeholder) inputEl.placeholder = field.placeholder;
+          inputEl.className = "w-full px-3 py-2 rounded-lg border border-slate-300 text-sm";
+          inputEl.value = val ?? "";
+        }
+
+        inputEl.dataset.fieldKey = field.key;
+        if (field.required) inputEl.required = true;
+        if (editIndex === null && (
+          ((tabId === "intervenciones" || tabId === "productos") && field.key === "Código") ||
+          (tabId === "pacientes" && field.key === "ID Paciente") ||
+          (tabId === "presupuestos" && field.key === "ID")
+        )) {
+          inputEl.readOnly = true;
+          inputEl.className = "w-full px-3 py-2 rounded-lg border border-teal-300 bg-teal-50/70 text-teal-950 font-semibold text-sm cursor-not-allowed";
+          const hint = document.createElement("p");
+          hint.className = "text-[11px] text-teal-700 mt-1";
+          hint.textContent = (tabId === "pacientes" || tabId === "presupuestos") ? "ID generado automáticamente." : "Código generado automáticamente.";
+          wrap.appendChild(hint);
+        }
+
+        if (tabId === "detalle" && field.key === "Tipo") {
+          inputEl.addEventListener("change", () => {
+            const cSel = document.getElementById("conceptSelectField");
+            if (cSel) populateConceptOptions(cSel, inputEl.value, "");
+          });
+        }
+
+        wrap.appendChild(inputEl);
+        grid.appendChild(wrap);
+      });
+
+      const m = document.getElementById("recordModal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+
+    function populateConceptOptions(selectEl, tipo, selectedVal) {
+      selectEl.innerHTML = "";
+      const items = tipo === "Producto"
+        ? state.productos.map(p => p["Producto"])
+        : state.intervenciones.map(i => i["Intervención"]);
+      items.forEach(item => {
+        const opt = document.createElement("option");
+        opt.value = item;
+        opt.textContent = item;
+        if (String(selectedVal ?? "") === String(item)) opt.selected = true;
+        selectEl.appendChild(opt);
+      });
+    }
+
+    function closeRecordModal() {
+      const m = document.getElementById("recordModal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+      modalContext = { tab: null, editIndex: null };
+    }
+
+    document.getElementById("recordForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const { tab, editIndex } = modalContext;
+      if (!tab || !canWriteTab(tab)) return;
+      const schema = SHEET_SCHEMAS[tab];
+      const record = editIndex !== null ? { ...state[tab][editIndex] } : {};
+
+      document.querySelectorAll("#recordFieldsGrid [data-field-key]").forEach(el => {
+        const key = el.dataset.fieldKey;
+        const fieldDef = schema.editableFields.find(f => f.key === key);
+        let rawVal = el.value;
+        if (fieldDef && fieldDef.type === "number") {
+          rawVal = rawVal === "" ? "" : Number(rawVal);
+        }
+        record[key] = rawVal;
+      });
+
+      const errEl = document.getElementById("recordFormError");
+      const showFormErr = (msg) => {
+        if (errEl) { errEl.textContent = msg; errEl.classList.remove("hidden"); }
+        else showToast(msg, true);
+      };
+
+      // Validación 1: ID Paciente duplicado
+      if (tab === "pacientes" && record["ID Paciente"]) {
+        const dup = state.pacientes.some((p, i) => i !== editIndex && String(p["ID Paciente"]).trim().toLowerCase() === String(record["ID Paciente"]).trim().toLowerCase());
+        if (dup) return showFormErr(`El ID de paciente "${record["ID Paciente"]}" ya existe.`);
+      }
+
+      // Validación 2: Choque de horario en Citas
+      if (tab === "citas" && record["Fecha"] && record["Hora"] && record["Profesional"] && record["Estado"] !== "Cancelada") {
+        const conflict = state.citas.some((c, i) =>
+          i !== editIndex &&
+          c["Estado"] !== "Cancelada" &&
+          fmtDate(c["Fecha"]) === fmtDate(record["Fecha"]) &&
+          String(c["Hora"]).slice(0,5) === String(record["Hora"]).slice(0,5) &&
+          c["Profesional"] === record["Profesional"]
+        );
+        if (conflict) return showFormErr(`Choque de horario: ${record["Profesional"]} ya tiene una cita el ${fmtDate(record["Fecha"])} a las ${String(record["Hora"]).slice(0,5)}.`);
+      }
+
+      // Validación 3: Descuento (0 a 1) y Stock en Detalle (Boletas)
+      if (tab === "detalle") {
+        const desc = Number(record["Descuento"] || 0);
+        if (desc < 0 || desc > 1) {
+          return showFormErr("El descuento debe estar entre 0 y 1 (ejemplo: 0.1 para 10%).");
+        }
+        if (record["Tipo"] === "Producto" && (record["Estado"] || "Emitida") !== "Anulada") {
+          const prod = state.productos.find(p => p["Producto"] === record["Concepto"]);
+          if (prod) {
+            const cantNueva = Number(record["Cantidad"] || 0);
+            const cantPrev = (editIndex !== null && state.detalle[editIndex]["Concepto"] === record["Concepto"] && state.detalle[editIndex]["Estado"] !== "Anulada")
+              ? Number(state.detalle[editIndex]["Cantidad"] || 0) : 0;
+            const disponible = Number(prod["Stock actual"] || 0) + cantPrev;
+            if (cantNueva > disponible) {
+              return showFormErr(`Stock insuficiente para "${record["Concepto"]}". Disponible: ${disponible}, solicitado: ${cantNueva}.`);
+            }
+          }
+        }
+      }
+
+      if (editIndex === null) {
+        if ((tab === "intervenciones" || tab === "productos") && (!record["Código"] || !String(record["Código"]).trim())) {
+          record["Código"] = generateNextEntityCode(tab);
+        }
+        if (tab === "pacientes" && (!record["ID Paciente"] || !String(record["ID Paciente"]).trim())) {
+          record["ID Paciente"] = generateNextEntityCode("pacientes");
+        }
+        if (tab === "presupuestos" && (!record["ID"] || !String(record["ID"]).trim())) {
+          record["ID"] = generateNextEntityCode("presupuestos");
+        }
+        state[tab].push(record);
+      } else {
+        state[tab][editIndex] = record;
+      }
+
+      recomputeDerivedData();
+      saveState();
+      closeRecordModal();
+      showToast("Registro guardado en la planilla.");
+      renderActiveTab();
+    });
+
+    function deleteRecord(tabId, idx) {
+      if (!canWriteTab(tabId)) {
+        showToast("No tienes permiso para eliminar registros en esta planilla.", true);
+        return;
+      }
+      if (tabId === "pacientes") {
+        const pacName = state.pacientes[idx] && state.pacientes[idx]["Paciente"];
+        const hasRefs = state.citas.some(c => c["Paciente"] === pacName) || state.detalle.some(d => d["Paciente"] === pacName);
+        if (hasRefs && !confirm(`⚠️ "${pacName}" tiene citas o boletas asociadas. ¿Seguro que deseas eliminarlo?`)) return;
+      } else if (tabId === "profesionales") {
+        const profName = state.profesionales[idx] && state.profesionales[idx]["Profesional"];
+        const hasRefs = state.citas.some(c => c["Profesional"] === profName) || state.detalle.some(d => d["Profesional"] === profName);
+        if (hasRefs && !confirm(`⚠️ "${profName}" tiene citas o boletas asociadas. ¿Seguro que deseas eliminarlo?`)) return;
+      } else if (!confirm("¿Estás seguro de eliminar este registro?")) return;
+      state[tabId].splice(idx, 1);
+      recomputeDerivedData();
+      saveState();
+      showToast("Registro eliminado.");
+      renderActiveTab();
+    }
+
+    // CONFIG VIEW (includes Clinic Name editor + lists)
+    function renderConfigView(container) {
+      const canEditClinic = canManageClinicName();
+      const infoEntries = Object.entries(state.clinicInfo);
+
+      container.innerHTML = `
+        <div class="space-y-6">
+          <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h2 class="text-base font-bold text-slate-800">Datos de la clínica y emisor (Hoja Config)</h2>
+                <p class="text-xs text-slate-500">Modifique el nombre de la clínica y los datos generales del emisor.</p>
+              </div>
+              ${canEditClinic ? `
+                <button type="button" onclick="saveClinicConfigForm()" class="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer">
+                  Guardar datos de la clínica
+                </button>
+              ` : `<span class="text-xs text-slate-500 bg-slate-100 px-3 py-1 rounded-full">Solo consulta</span>`}
+            </div>
+
+            <div id="clinicConfigGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              ${infoEntries.map(([k, v]) => {
+                const isClinicName = k === "Nombre de la clínica";
+                return `
+                  <div class="${isClinicName ? "sm:col-span-2 bg-teal-50/50 p-3 rounded-xl border border-teal-200" : ""}">
+                    <label class="block text-xs font-semibold ${isClinicName ? "text-teal-900" : "text-slate-600"} mb-1">
+                      ${escapeHtml(k)} ${isClinicName ? "★" : ""}
+                    </label>
+                    <input data-clinic-key="${escapeHtml(k)}" type="${k === "Tasa IVA" ? "number" : "text"}"
+                      ${k === "Tasa IVA" ? 'step="0.01"' : ""}
+                      ${canEditClinic ? "" : "disabled"}
+                      value="${escapeHtml(v ?? "")}"
+                      class="w-full px-3 py-2 rounded-lg border ${isClinicName ? "border-teal-300 bg-white font-semibold" : "border-slate-300 bg-white"} text-sm disabled:bg-slate-100" />
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-3">
+            <h3 class="text-sm font-bold text-slate-800">Listas desplegables configuradas</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+              ${Object.entries(state.configLists).map(([listName, items]) => `
+                <div class="border border-slate-200 rounded-lg p-3 bg-slate-50/60">
+                  <div class="text-xs font-bold text-slate-700 mb-2">${escapeHtml(listName)}</div>
+                  <ul class="text-xs text-slate-600 space-y-1">
+                    ${(items || []).map(it => `<li class="truncate">• ${escapeHtml(it)}</li>`).join("")}
+                  </ul>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function saveClinicConfigForm() {
+      if (!canManageClinicName()) {
+        showToast("Solo el administrador puede modificar la configuración.", true);
+        return;
+      }
+      document.querySelectorAll("#clinicConfigGrid [data-clinic-key]").forEach(inp => {
+        const key = inp.dataset.clinicKey;
+        let val = inp.value;
+        if (key === "Tasa IVA") val = Number(val || 0.19);
+        state.clinicInfo[key] = val;
+      });
+      saveState();
+      updateClinicNameUI();
+      showToast("Configuración y nombre de la clínica guardados.");
+      renderActiveTab();
+    }
+
+    // USERS & PERMISSIONS VIEW
+    function renderUsersView(container) {
+      const isAdmin = currentUser && currentUser.role === "administrador";
+      const perm = getUserSheetPerm(currentUser, "usuarios");
+      if (perm === "none") {
+        container.innerHTML = `<div class="bg-white p-6 rounded-xl border border-slate-200 text-sm text-slate-600">No tienes permiso para acceder a la tabla de usuarios y permisos.</div>`;
+        return;
+      }
+
+      container.innerHTML = `
+        <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-slate-800">Tabla de Acceso, Usuarios y Permisos por Planilla</h2>
+              <p class="text-xs text-slate-500">Roles disponibles: <strong>administrador</strong> y <strong>consulta</strong>. Al exportar a Excel (<code>Usuarios_Permisos</code>), las claves se generan encriptadas (SHA-256 con salt) para que nadie pueda leerlas.</p>
+            </div>
+            ${isAdmin ? `
+              <button type="button" onclick="openUserModal(null)" class="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer">
+                + Crear usuario
+              </button>
+            ` : `<span class="text-xs bg-slate-100 text-slate-600 px-3 py-1 rounded-full">Solo consulta</span>`}
+          </div>
+
+          <div class="overflow-x-auto scroll-thin">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <tr>
+                  <th class="py-2.5 px-3">Usuario</th>
+                  <th class="py-2.5 px-3">Nombre</th>
+                  <th class="py-2.5 px-3">Rol</th>
+                  <th class="py-2.5 px-3">Estado</th>
+                  ${SHEETS_META.map(s => `<th class="py-2.5 px-2.5 whitespace-nowrap">${escapeHtml(s.label)}</th>`).join("")}
+                  ${isAdmin ? `<th class="py-2.5 px-3 text-right">Acciones</th>` : ""}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${state.users.map(u => `
+                  <tr class="hover:bg-slate-50">
+                    <td class="py-2.5 px-3 font-semibold text-slate-900">${escapeHtml(u.username)}</td>
+                    <td class="py-2.5 px-3">${escapeHtml(u.nombre)}</td>
+                    <td class="py-2.5 px-3">
+                      <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                        u.role === "administrador" ? "bg-teal-100 text-teal-800" : "bg-slate-200 text-slate-700"
+                      }">${escapeHtml(u.role)}</span>
+                    </td>
+                    <td class="py-2.5 px-3">${escapeHtml(u.estado)}</td>
+                    ${SHEETS_META.map(s => {
+                      const p = getUserSheetPerm(u, s.id);
+                      const pill = p === "write" ? "bg-emerald-100 text-emerald-800"
+                        : p === "read" ? "bg-sky-100 text-sky-800"
+                        : "bg-slate-100 text-slate-400";
+                      return `<td class="py-2 px-2.5 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-[10px] font-medium ${pill}">${escapeHtml(PERM_LABELS[p])}</span></td>`;
+                    }).join("")}
+                    ${isAdmin ? `
+                      <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1">
+                        ${isCgarciasUser(u) ? (
+                          isActiveUserCgarcias()
+                            ? `<button type="button" onclick="openUserModal('${u.id}')" class="px-2 py-1 rounded bg-teal-100 hover:bg-teal-200 text-teal-900 font-medium cursor-pointer">Editar</button>
+                               <span class="px-2 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-semibold">🔓 Edición habilitada</span>`
+                            : `<span class="px-2 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold">🔒 Bloqueado (solo cgarcias)</span>`
+                        ) : isAdminUser(u) ? (
+                          isActiveUserAdmin()
+                            ? `<button type="button" onclick="openUserModal('${u.id}')" class="px-2 py-1 rounded bg-teal-100 hover:bg-teal-200 text-teal-900 font-medium cursor-pointer">Editar</button>
+                               <span class="px-2 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-semibold">🔓 Edición habilitada</span>`
+                            : `<span class="px-2 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold">🔒 Bloqueado (solo admin)</span>`
+                        ) : `
+                          ${canBlockUsers() ? (
+                            u.estado === "Activo"
+                              ? `<button type="button" onclick="toggleBlockUser('${u.id}')" class="px-2 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-medium cursor-pointer">🚫 Bloquear</button>`
+                              : `<button type="button" onclick="toggleBlockUser('${u.id}')" class="px-2 py-1 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-medium cursor-pointer">✅ Desbloquear</button>`
+                          ) : ""}
+                          <button type="button" onclick="openUserModal('${u.id}')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium cursor-pointer">Editar</button>
+                          <button type="button" onclick="deleteUser('${u.id}')" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium cursor-pointer">Eliminar</button>
+                        `}
+                      </td>
+                    ` : ""}
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function openUserModal(userId) {
+      if (!currentUser || currentUser.role !== "administrador") return;
+      const existing = userId ? state.users.find(u => u.id === userId) : null;
+      const targetIsCgarcias = existing && isCgarciasUser(existing);
+      const targetIsAdmin = existing && isAdminUser(existing);
+      const canSelfEditProtected = (targetIsCgarcias && isActiveUserCgarcias()) || (targetIsAdmin && isActiveUserAdmin());
+      const lockOtherFields = (targetIsCgarcias || targetIsAdmin) && !canSelfEditProtected;
+
+      if (targetIsCgarcias && !isActiveUserCgarcias()) {
+        showToast("El usuario cgarcias está bloqueado. Solo cgarcias puede realizar cambios en su cuenta.", true);
+        return;
+      }
+      if (targetIsAdmin && !isActiveUserAdmin()) {
+        showToast("El usuario admin está bloqueado. Solo admin puede realizar cambios en su cuenta.", true);
+        return;
+      }
+
+      editingUserId = userId;
+      document.getElementById("userModalTitle").textContent = existing
+        ? `Editar usuario: ${existing.username}`
+        : "Crear nuevo usuario";
+      document.getElementById("ufNombre").value = existing ? existing.nombre : "";
+      document.getElementById("ufUsername").value = existing ? existing.username : "";
+      const passInput = document.getElementById("ufPassword");
+      const passHint = document.getElementById("ufPasswordHint");
+      passInput.value = "";
+      passInput.required = !existing;
+      if (passHint) passHint.classList.toggle("hidden", !existing);
+      document.getElementById("ufRole").value = existing ? existing.role : "consulta";
+      document.getElementById("ufEstado").value = existing ? existing.estado : "Activo";
+      document.getElementById("userFormError").classList.add("hidden");
+
+      document.getElementById("ufNombre").disabled = !!lockOtherFields;
+      document.getElementById("ufUsername").disabled = !!lockOtherFields;
+      document.getElementById("ufRole").disabled = !!lockOtherFields;
+      document.getElementById("ufEstado").disabled = !!lockOtherFields;
+
+      const perms = existing ? { ...defaultPermissionsForRole(existing.role), ...(existing.permissions || {}) } : defaultPermissionsForRole("consulta");
+      renderUserPermissionSelectors(perms, existing ? existing.role : "consulta");
+      if (lockOtherFields) {
+        document.querySelectorAll("#ufPermissionsGrid [data-perm-tab]").forEach(sel => { sel.disabled = true; });
+      }
+
+      const m = document.getElementById("userModal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+
+    function renderUserPermissionSelectors(perms, role) {
+      const grid = document.getElementById("ufPermissionsGrid");
+      grid.innerHTML = "";
+      SHEETS_META.forEach(s => {
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-lg border border-slate-200";
+        const lbl = document.createElement("span");
+        lbl.className = "text-xs font-medium text-slate-700";
+        lbl.textContent = s.label;
+
+        const sel = document.createElement("select");
+        sel.dataset.permTab = s.id;
+        sel.className = "text-xs px-2 py-1 rounded border border-slate-300 bg-white";
+
+        const allowedLevels = role === "administrador"
+          ? (s.allowEdit ? ["none", "read", "write"] : ["none", "read"])
+          : ["none", "read"];
+
+        let curVal = perms[s.id] || "none";
+        if (!allowedLevels.includes(curVal)) {
+          curVal = role === "administrador" ? "read" : "read";
+        }
+
+        allowedLevels.forEach(lv => {
+          const opt = document.createElement("option");
+          opt.value = lv;
+          opt.textContent = PERM_LABELS[lv];
+          if (lv === curVal) opt.selected = true;
+          sel.appendChild(opt);
+        });
+
+        row.appendChild(lbl);
+        row.appendChild(sel);
+        grid.appendChild(row);
+      });
+    }
+
+    function applyRolePresetToModal() {
+      const role = document.getElementById("ufRole").value;
+      renderUserPermissionSelectors(defaultPermissionsForRole(role), role);
+    }
+
+    function closeUserModal() {
+      const m = document.getElementById("userModal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+      ["ufNombre", "ufUsername", "ufRole", "ufEstado"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = false;
+      });
+      editingUserId = null;
+    }
+
+    document.getElementById("userForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!currentUser || currentUser.role !== "administrador") return;
+
+      const nombre = document.getElementById("ufNombre").value.trim();
+      const username = document.getElementById("ufUsername").value.trim();
+      const password = document.getElementById("ufPassword").value;
+      const role = document.getElementById("ufRole").value;
+      const estado = document.getElementById("ufEstado").value;
+      const errEl = document.getElementById("userFormError");
+
+      const existingTarget = editingUserId ? state.users.find(u => u.id === editingUserId) : null;
+      if (existingTarget && isCgarciasUser(existingTarget) && !isActiveUserCgarcias()) {
+        errEl.textContent = "El usuario cgarcias está bloqueado. Solo cgarcias puede realizar cambios en su cuenta.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      if (existingTarget && isAdminUser(existingTarget) && !isActiveUserAdmin()) {
+        errEl.textContent = "El usuario admin está bloqueado. Solo admin puede realizar cambios en su cuenta.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      if (!editingUserId && isCgarciasUser(username)) {
+        errEl.textContent = "El nombre de usuario 'cgarcias' está reservado y protegido.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      if (!editingUserId && isAdminUser(username)) {
+        errEl.textContent = "El nombre de usuario 'admin' está reservado y protegido.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      const duplicate = state.users.find(u => u.username.toLowerCase() === username.toLowerCase() && u.id !== editingUserId);
+      if (duplicate) {
+        errEl.textContent = "Ya existe un usuario con ese nombre de ingreso.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      const permissions = {};
+      document.querySelectorAll("#ufPermissionsGrid [data-perm-tab]").forEach(sel => {
+        permissions[sel.dataset.permTab] = sel.value;
+      });
+
+      if (!editingUserId && !password) {
+        errEl.textContent = "Debe ingresar una contraseña para el nuevo usuario.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      if (editingUserId) {
+        const idx = state.users.findIndex(u => u.id === editingUserId);
+        if (idx !== -1) {
+          const finalPassword = password ? ("SHA256:" + sha256Fallback(unescape(encodeURIComponent(`CLINICA_ODONTO_SALT_2026::${username.toLowerCase()}::${password}`)))) : state.users[idx].password;
+          state.users[idx] = { ...state.users[idx], nombre, username, password: finalPassword, role, estado, permissions };
+          if (currentUser.id === editingUserId) {
+            currentUser = state.users[idx];
+          }
+        }
+      } else {
+        const nextNum = state.users.length + 1;
+        state.users.push({
+          id: `USR-${String(nextNum).padStart(2, "0")}`,
+          nombre,
+          username,
+          password: "SHA256:" + sha256Fallback(unescape(encodeURIComponent(`CLINICA_ODONTO_SALT_2026::${username.toLowerCase()}::${password}`))),
+          role,
+          estado,
+          permissions
+        });
+      }
+
+      saveState();
+      closeUserModal();
+      showToast("Usuario y permisos guardados.");
+      renderTabs();
+      renderActiveTab();
+    });
+
+
+    function toggleBlockUser(userId) {
+      if (!canBlockUsers()) {
+        showToast("Solo los usuarios admin o cgarcias pueden bloquear o desbloquear cuentas.", true);
+        return;
+      }
+      const target = state.users.find(u => u.id === userId);
+      if (!target) return;
+      if (isProtectedAccount(target)) {
+        showToast(`El usuario ${target.username} está protegido y no puede ser bloqueado.`, true);
+        return;
+      }
+      const willBlock = target.estado === "Activo";
+      const actionLabel = willBlock ? "bloquear" : "desbloquear";
+      if (!confirm(`¿Deseas ${actionLabel} la cuenta de "${target.username}"?`)) return;
+      target.estado = willBlock ? "Inactivo" : "Activo";
+      saveState();
+      showToast(`Cuenta "${target.username}" ${willBlock ? "bloqueada (Inactiva)" : "desbloqueada (Activa)"} correctamente.`);
+      renderActiveTab();
+    }
+
+    function deleteUser(userId) {
+      if (!currentUser || currentUser.role !== "administrador") return;
+      if (currentUser.id === userId) {
+        showToast("No puedes eliminar tu propio usuario activo.", true);
+        return;
+      }
+      const target = state.users.find(u => u.id === userId);
+      if (target && isProtectedAccount(target)) {
+        showToast(`El usuario ${target.username} está protegido y no puede ser eliminado.`, true);
+        return;
+      }
+      const activeAdmins = state.users.filter(u => u.role === "administrador" && u.estado === "Activo");
+      if (target && target.role === "administrador" && activeAdmins.length <= 1) {
+        showToast("Debe existir al menos un administrador activo.", true);
+        return;
+      }
+      if (!confirm("¿Eliminar este usuario?")) return;
+      state.users = state.users.filter(u => u.id !== userId);
+      saveState();
+      showToast("Usuario eliminado.");
+      renderActiveTab();
+    }
+
+
+    // PLANILLA DE IMPRESIÓN DE BOLETAS Y SERVICIOS ENTREGADOS EN PDF
+    let selectedBoletaNro = null;
+
+    function getBoletasSummaryList() {
+      const map = new Map();
+      (state.detalle || []).forEach(row => {
+        const nro = String(row["Nro Boleta"] ?? "").trim();
+        if (!nro) return;
+        if (!map.has(nro)) {
+          const pacObj = (state.pacientes || []).find(p => p["Paciente"] === row["Paciente"]);
+          map.set(nro, {
+            nroBoleta: row["Nro Boleta"],
+            nroStr: nro,
+            fecha: fmtDate(row["Fecha"]),
+            paciente: row["Paciente"] || "",
+            rutPaciente: pacObj ? (pacObj["RUT"] || "") : "",
+            previsionPaciente: pacObj ? (pacObj["Previsión"] || "") : "",
+            profesional: row["Profesional"] || "",
+            formaPago: row["Forma de pago"] || "",
+            estado: row["Estado boleta"] || row["Estado"] || "Emitida",
+            observaciones: row["Observaciones"] || "",
+            items: [],
+            totalBruto: 0,
+            totalDescuento: 0,
+            totalNeto: 0,
+            totalMontoValido: 0,
+            totalAfectoIva: 0,
+            totalExentoIva: 0
+          });
+        }
+        const b = map.get(nro);
+        const cant = Number(row["Cantidad"] || 0);
+        const pUnit = Number(row["Precio unitario"] || 0);
+        const descRate = Number(row["Descuento"] || 0);
+        const bruto = Math.round(cant * pUnit);
+        const montoDesc = Math.round(bruto * descRate);
+        const subtotal = Number(row["Subtotal"] ?? (bruto - montoDesc));
+        const montoValido = Number(row["Monto válido"] ?? (b.estado === "Anulada" ? 0 : subtotal));
+
+        if (!b.observaciones && row["Observaciones"]) {
+          b.observaciones = row["Observaciones"];
+        }
+
+        b.items.push({
+          linea: row["Línea"] || (b.items.length + 1),
+          tipo: row["Tipo"] || "Intervención",
+          categoria: row["Categoría"] || "",
+          concepto: row["Concepto"] || "",
+          piezaDental: row["Pieza dental"] ?? "-",
+          cantidad: cant,
+          precioUnitario: pUnit,
+          descuentoPct: Math.round(descRate * 10000) / 100,
+          bruto,
+          montoDesc,
+          subtotal,
+          montoValido,
+          afectoIva: row["Afecto IVA"] || "No"
+        });
+
+        b.totalBruto += bruto;
+        b.totalDescuento += montoDesc;
+        b.totalNeto += subtotal;
+        b.totalMontoValido += montoValido;
+        if (row["Afecto IVA"] === "Sí") {
+          b.totalAfectoIva += montoValido;
+        } else {
+          b.totalExentoIva += montoValido;
+        }
+      });
+
+      return Array.from(map.values()).sort((a, b) => Number(b.nroBoleta) - Number(a.nroBoleta));
+    }
+
+    function renderBoletasPdfView(container) {
+      recomputeDerivedData();
+      const boletas = getBoletasSummaryList();
+      const q = searchQuery.trim().toLowerCase();
+      const filtered = boletas.filter(b =>
+        !q ||
+        String(b.nroBoleta).toLowerCase().includes(q) ||
+        b.paciente.toLowerCase().includes(q) ||
+        b.profesional.toLowerCase().includes(q) ||
+        b.estado.toLowerCase().includes(q) ||
+        b.items.some(it => it.concepto.toLowerCase().includes(q) || it.tipo.toLowerCase().includes(q))
+      );
+
+      if (!selectedBoletaNro || !filtered.some(b => String(b.nroBoleta) === String(selectedBoletaNro))) {
+        selectedBoletaNro = filtered.length ? filtered[0].nroBoleta : (boletas.length ? boletas[0].nroBoleta : null);
+      }
+
+      const currentBoleta = boletas.find(b => String(b.nroBoleta) === String(selectedBoletaNro)) || null;
+      const clinic = state.clinicInfo;
+      const tasaIva = Number(clinic["Tasa IVA"] ?? 0.19);
+      const ivaEstimado = currentBoleta && currentBoleta.estado !== "Anulada"
+        ? Math.round(currentBoleta.totalAfectoIva - (currentBoleta.totalAfectoIva / (1 + tasaIva)))
+        : 0;
+
+      container.innerHTML = `
+        <div class="space-y-5">
+          <!-- Barra superior de controles -->
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3 no-print">
+            <div>
+              <h2 class="text-base font-bold text-slate-800">Planilla de Impresión de Boletas y Servicios Entregados (PDF)</h2>
+              <p class="text-xs text-slate-500">Seleccione una boleta emitida o anulada para revisar los servicios y productos entregados y descargar o imprimir en PDF.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="text" value="${escapeHtml(searchQuery)}" oninput="onSearchInput(this.value)"
+                placeholder="🔍 Buscar N° boleta, paciente, servicio..."
+                class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-teal-600 w-60" />
+              <button type="button" onclick="downloadBoletaPdf()" ${!currentBoleta ? "disabled" : ""}
+                class="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-40 text-white text-xs font-semibold transition cursor-pointer">
+                📄 Descargar Boleta PDF
+              </button>
+              <button type="button" onclick="printBoletaView()" ${!currentBoleta ? "disabled" : ""}
+                class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 disabled:opacity-40 text-white text-xs font-semibold transition cursor-pointer">
+                🖨️ Imprimir / Guardar PDF
+              </button>
+              <button type="button" onclick="downloadAllBoletasPdf()" ${!filtered.length ? "disabled" : ""}
+                class="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-xs font-semibold transition cursor-pointer">
+                📑 PDF Consolidado (${filtered.length})
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <!-- Selector de boletas -->
+            <div class="lg:col-span-4 bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden no-print">
+              <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wide text-slate-600">Boletas registradas (${filtered.length})</span>
+              </div>
+              <div class="divide-y divide-slate-100 max-h-[620px] overflow-y-auto scroll-thin">
+                ${filtered.length === 0 ? `
+                  <div class="p-6 text-center text-xs text-slate-400">No se encontraron boletas con el filtro actual.</div>
+                ` : filtered.map(b => {
+                  const isSelected = currentBoleta && String(b.nroBoleta) === String(currentBoleta.nroBoleta);
+                  const isAnulada = b.estado === "Anulada";
+                  return `
+                    <button type="button" onclick="selectBoletaForPrint('${escapeHtml(String(b.nroBoleta))}')"
+                      class="w-full text-left p-3.5 transition cursor-pointer ${
+                        isSelected ? "bg-teal-50/90 border-l-4 border-l-teal-700" : "hover:bg-slate-50"
+                      }">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-slate-900">Boleta N° ${escapeHtml(String(b.nroBoleta))}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          isAnulada ? "bg-rose-100 text-rose-800" : "bg-emerald-100 text-emerald-800"
+                        }">${escapeHtml(b.estado)}</span>
+                      </div>
+                      <div class="text-xs font-medium text-slate-700 mt-1 truncate">${escapeHtml(b.paciente)}</div>
+                      <div class="flex items-center justify-between text-[11px] text-slate-500 mt-1">
+                        <span>${escapeHtml(b.fecha)} · ${escapeHtml(b.formaPago)}</span>
+                        <span class="font-semibold ${isAnulada ? "line-through text-rose-600" : "text-teal-800"}">${fmtCLP(b.totalMontoValido)}</span>
+                      </div>
+                      <div class="text-[11px] text-slate-400 mt-0.5">${b.items.length} servicio(s)/ítem(s) entregado(s)</div>
+                    </button>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+
+            <!-- Planilla / Vista Previa de Impresión -->
+            <div class="lg:col-span-8">
+              ${!currentBoleta ? `
+                <div class="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+                  Seleccione una boleta para visualizar su planilla de servicios entregados.
+                </div>
+              ` : buildBoletaSheetHtml(currentBoleta, clinic, tasaIva, ivaEstimado)}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildBoletaSheetHtml(b, clinic, tasaIva, ivaEstimado) {
+      const isAnulada = b.estado === "Anulada";
+      return `
+        <div id="boletaPrintArea" class="bg-white rounded-xl border border-slate-300 shadow-sm p-6 sm:p-8 space-y-6">
+          <!-- Encabezado Emisor y Folio -->
+          <div class="flex flex-col sm:flex-row justify-between gap-4 pb-5 border-b-2 border-slate-800">
+            <div class="space-y-1">
+              <div class="inline-block px-2.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-semibold uppercase tracking-wide">
+                Comprobante de Servicios Entregados
+              </div>
+              <h3 class="text-xl font-bold text-slate-900 mt-1">${escapeHtml(clinic["Nombre de la clínica"] || "Clínica Dental")}</h3>
+              <p class="text-xs text-slate-600"><strong>Giro:</strong> ${escapeHtml(clinic["Giro"] || "Servicios odontológicos")}</p>
+              <p class="text-xs text-slate-600"><strong>Dirección:</strong> ${escapeHtml(clinic["Dirección"] || "")}</p>
+              <p class="text-xs text-slate-600">
+                <strong>Teléfono:</strong> ${escapeHtml(clinic["Teléfono"] || "")} ·
+                <strong>Email:</strong> ${escapeHtml(clinic["Email"] || "")}
+              </p>
+              <p class="text-xs text-slate-500"><strong>Unidad S.I.I.:</strong> ${escapeHtml(clinic["Unidad S.I.I."] || "")}</p>
+            </div>
+
+            <div class="sm:w-64 border-2 ${isAnulada ? "border-rose-600 bg-rose-50/40" : "border-slate-800 bg-slate-50/70"} rounded-xl p-4 text-center flex flex-col justify-center">
+              <div class="text-[11px] font-bold uppercase tracking-wider ${isAnulada ? "text-rose-700" : "text-teal-800"}">
+                R.U.T. ${escapeHtml(clinic["RUT emisor"] || "")}
+              </div>
+              <div class="text-sm font-bold text-slate-900 mt-1">BOLETA DE SERVICIOS</div>
+              <div class="text-2xl font-extrabold ${isAnulada ? "text-rose-700" : "text-slate-900"} mt-1">
+                N° ${escapeHtml(String(b.nroBoleta))}
+              </div>
+              <div class="mt-2">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                  isAnulada ? "bg-rose-600 text-white" : "bg-emerald-700 text-white"
+                }">
+                  Estado: ${escapeHtml(b.estado)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Datos del Paciente y Atención -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
+            <div>
+              <span class="text-slate-500 block">Paciente</span>
+              <span class="font-bold text-slate-900">${escapeHtml(b.paciente || "-")}</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">RUT Paciente / Previsión</span>
+              <span class="font-semibold text-slate-800">${escapeHtml(b.rutPaciente || "-")} · ${escapeHtml(b.previsionPaciente || "-")}</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">Fecha de emisión</span>
+              <span class="font-semibold text-slate-800">${escapeHtml(b.fecha || "-")}</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">Profesional tratante</span>
+              <span class="font-semibold text-slate-800">${escapeHtml(b.profesional || "-")}</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">Forma de pago</span>
+              <span class="font-semibold text-slate-800">${escapeHtml(b.formaPago || "-")}</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">Cantidad de prestaciones</span>
+              <span class="font-semibold text-slate-800">${b.items.reduce((acc, it) => acc + Number(it.cantidad || 0), 0)} unidad(es) en ${b.items.length} línea(s)</span>
+            </div>
+          </div>
+
+          <!-- Planilla de Servicios y Productos Entregados -->
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2.5">
+              Planilla de Servicios y Productos Entregados
+            </h4>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead class="bg-slate-800 text-white">
+                  <tr>
+                    <th class="py-2.5 px-3 font-semibold">Lín.</th>
+                    <th class="py-2.5 px-3 font-semibold">Tipo</th>
+                    <th class="py-2.5 px-3 font-semibold">Servicio / Producto entregado</th>
+                    <th class="py-2.5 px-3 font-semibold">Categoría</th>
+                    <th class="py-2.5 px-3 font-semibold text-center">Pieza</th>
+                    <th class="py-2.5 px-3 font-semibold text-right">Cant.</th>
+                    <th class="py-2.5 px-3 font-semibold text-right">P. Unit.</th>
+                    <th class="py-2.5 px-3 font-semibold text-right">Desc.</th>
+                    <th class="py-2.5 px-3 font-semibold text-right">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                  ${b.items.map(it => `
+                    <tr class="${isAnulada ? "bg-rose-50/40 text-rose-800" : "hover:bg-slate-50/80"}">
+                      <td class="py-2.5 px-3 font-medium">${escapeHtml(String(it.linea))}</td>
+                      <td class="py-2.5 px-3">${escapeHtml(it.tipo)}</td>
+                      <td class="py-2.5 px-3 font-semibold text-slate-900">${escapeHtml(it.concepto)}</td>
+                      <td class="py-2.5 px-3 text-slate-600">${escapeHtml(it.categoria || "-")}</td>
+                      <td class="py-2.5 px-3 text-center">${escapeHtml(String(it.piezaDental ?? "-"))}</td>
+                      <td class="py-2.5 px-3 text-right">${escapeHtml(String(it.cantidad))}</td>
+                      <td class="py-2.5 px-3 text-right">${fmtCLP(it.precioUnitario)}</td>
+                      <td class="py-2.5 px-3 text-right">${it.descuentoPct > 0 ? `${it.descuentoPct}%` : "0%"}</td>
+                      <td class="py-2.5 px-3 text-right font-semibold">${fmtCLP(it.subtotal)}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Observaciones y Totales -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-5 pt-2 items-start">
+            <div class="md:col-span-7 bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-2">
+              <div class="font-bold text-slate-700 uppercase tracking-wide text-[11px]">Observaciones de la atención / boleta</div>
+              <p class="text-slate-600">${escapeHtml(b.observaciones || "Sin observaciones adicionales registradas.")}</p>
+              ${isAnulada ? `
+                <div class="mt-2 p-2.5 rounded-lg bg-rose-100 border border-rose-300 text-rose-900 font-semibold">
+                  ⚠️ Esta boleta figura en estado ANULADA en el registro contable. Su monto válido para ingresos es $0.
+                </div>
+              ` : ""}
+            </div>
+
+            <div class="md:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-2">
+              <div class="flex justify-between text-slate-600">
+                <span>Total bruto servicios/productos:</span>
+                <span class="font-medium">${fmtCLP(b.totalBruto)}</span>
+              </div>
+              <div class="flex justify-between text-slate-600">
+                <span>Descuentos aplicados:</span>
+                <span class="font-medium text-amber-700">-${fmtCLP(b.totalDescuento)}</span>
+              </div>
+              <div class="flex justify-between text-slate-600">
+                <span>Monto exento / no afecto:</span>
+                <span class="font-medium">${fmtCLP(b.totalExentoIva)}</span>
+              </div>
+              <div class="flex justify-between text-slate-600">
+                <span>Monto afecto IVA (${Math.round(tasaIva * 100)}%):</span>
+                <span class="font-medium">${fmtCLP(b.totalAfectoIva)}</span>
+              </div>
+              <div class="flex justify-between text-slate-500 text-[11px]">
+                <span>IVA incluido estimado en afectos:</span>
+                <span>${fmtCLP(ivaEstimado)}</span>
+              </div>
+              <div class="border-t-2 border-slate-800 pt-2.5 mt-2 flex justify-between items-baseline">
+                <span class="text-sm font-bold text-slate-900">TOTAL A PAGAR:</span>
+                <span class="text-lg font-extrabold ${isAnulada ? "line-through text-rose-700" : "text-teal-800"}">
+                  ${fmtCLP(b.totalNeto)}
+                </span>
+              </div>
+              ${isAnulada ? `
+                <div class="flex justify-between text-xs font-bold text-rose-700 pt-1">
+                  <span>MONTO VÁLIDO VIGENTE:</span>
+                  <span>${fmtCLP(b.totalMontoValido)}</span>
+                </div>
+              ` : ""}
+            </div>
+          </div>
+
+          <!-- Pie de planilla -->
+          <div class="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+            <span>Emitido por ${escapeHtml(clinic["Nombre de la clínica"] || "Clínica Dental")} · Planilla de servicios entregados</span>
+            <span>Generado el ${new Date().toLocaleDateString("es-CL")}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectBoletaForPrint(nroStr) {
+      selectedBoletaNro = nroStr;
+      renderActiveTab();
+    }
+
+    function printBoletaView() {
+      const area = document.getElementById("boletaPrintArea");
+      if (!area) {
+        showToast("No hay una boleta seleccionada para imprimir.", true);
+        return;
+      }
+      window.print();
+    }
+
+    function renderSingleBoletaToPdfDoc(doc, b, clinic, tasaIva, isFirstPage) {
+      if (!isFirstPage) {
+        doc.addPage();
+      }
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const margin = 14;
+      const contentWidth = pageWidth - margin * 2;
+      const isAnulada = b.estado === "Anulada";
+
+      // Encabezado superior
+      doc.setFillColor(15, 118, 110);
+      doc.rect(margin, 12, contentWidth, 8, "F");
+      doc.setTextColor(255, 255, 255);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      doc.text("PLANILLA DE SERVICIOS ENTREGADOS Y DETALLE DE BOLETA", margin + 3, 17.2);
+
+      // Bloque Emisor (izquierda)
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(14);
+      doc.text(String(clinic["Nombre de la clínica"] || "Clínica Dental"), margin, 28);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      let yLeft = 33.5;
+      const leftLines = [
+        `Giro: ${clinic["Giro"] || "Servicios odontológicos"}`,
+        `Dirección: ${clinic["Dirección"] || ""}`,
+        `Teléfono: ${clinic["Teléfono"] || ""}  |  Email: ${clinic["Email"] || ""}`,
+        `Unidad S.I.I.: ${clinic["Unidad S.I.I."] || ""}`
+      ];
+      leftLines.forEach(line => {
+        doc.text(String(line), margin, yLeft);
+        yLeft += 4.3;
+      });
+
+      // Recuadro Folio Boleta (derecha)
+      const boxW = 62;
+      const boxX = pageWidth - margin - boxW;
+      doc.setDrawColor(isAnulada ? 190 : 15, isAnulada ? 18 : 23, isAnulada ? 60 : 42);
+      doc.setLineWidth(0.6);
+      if (isAnulada) {
+        doc.setFillColor(255, 241, 242);
+      } else {
+        doc.setFillColor(248, 250, 252);
+      }
+      doc.roundedRect(boxX, 23, boxW, 24, 2, 2, "FD");
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.setTextColor(isAnulada ? 190 : 15, isAnulada ? 18 : 118, isAnulada ? 60 : 110);
+      doc.text(`R.U.T. ${clinic["RUT emisor"] || ""}`, boxX + boxW / 2, 28.5, { align: "center" });
+
+      doc.setFontSize(9);
+      doc.setTextColor(15, 23, 42);
+      doc.text("BOLETA DE SERVICIOS", boxX + boxW / 2, 34, { align: "center" });
+
+      doc.setFontSize(13);
+      doc.setTextColor(isAnulada ? 185 : 15, isAnulada ? 28 : 23, isAnulada ? 28 : 42);
+      doc.text(`N° ${b.nroBoleta}`, boxX + boxW / 2, 40.5, { align: "center" });
+
+      doc.setFontSize(8);
+      doc.text(`Estado: ${b.estado}`, boxX + boxW / 2, 45, { align: "center" });
+
+      // Datos del paciente y emisión
+      const infoTop = 53;
+      doc.setFillColor(241, 245, 249);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(margin, infoTop, contentWidth, 21, 2, 2, "FD");
+
+      doc.setFontSize(8.5);
+      doc.setTextColor(30, 41, 59);
+      doc.setFont("helvetica", "bold");
+      doc.text("Paciente:", margin + 3, infoTop + 6);
+      doc.setFont("helvetica", "normal");
+      doc.text(String(b.paciente || "-"), margin + 20, infoTop + 6);
+
+      doc.setFont("helvetica", "bold");
+      doc.text("Fecha:", margin + 108, infoTop + 6);
+      doc.setFont("helvetica", "normal");
+      doc.text(String(b.fecha || "-"), margin + 121, infoTop + 6);
+
+      doc.setFont("helvetica", "bold");
+      doc.text("RUT / Prev.:", margin + 3, infoTop + 12);
+      doc.setFont("helvetica", "normal");
+      doc.text(`${b.rutPaciente || "-"} (${b.previsionPaciente || "-"})`, margin + 23, infoTop + 12);
+
+      doc.setFont("helvetica", "bold");
+      doc.text("Forma pago:", margin + 108, infoTop + 12);
+      doc.setFont("helvetica", "normal");
+      doc.text(String(b.formaPago || "-"), margin + 129, infoTop + 12);
+
+      doc.setFont("helvetica", "bold");
+      doc.text("Profesional:", margin + 3, infoTop + 17.8);
+      doc.setFont("helvetica", "normal");
+      doc.text(String(b.profesional || "-"), margin + 23, infoTop + 17.8);
+
+      // Tabla de servicios entregados
+      const tableBody = b.items.map(it => [
+        String(it.linea),
+        String(it.tipo),
+        String(it.concepto),
+        String(it.categoria || "-"),
+        String(it.piezaDental ?? "-"),
+        String(it.cantidad),
+        fmtCLP(it.precioUnitario),
+        it.descuentoPct > 0 ? `${it.descuentoPct}%` : "0%",
+        fmtCLP(it.subtotal)
+      ]);
+
+      doc.autoTable({
+        startY: infoTop + 25,
+        margin: { left: margin, right: margin },
+        head: [["Lín.", "Tipo", "Servicio / Producto entregado", "Categoría", "Pieza", "Cant.", "P. Unit.", "Desc.", "Subtotal"]],
+        body: tableBody,
+        styles: { fontSize: 8, cellPadding: 2.2, textColor: [30, 41, 59] },
+        headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: "bold" },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        columnStyles: {
+          0: { halign: "center", cellWidth: 10 },
+          1: { cellWidth: 22 },
+          2: { cellWidth: "auto" },
+          3: { cellWidth: 24 },
+          4: { halign: "center", cellWidth: 14 },
+          5: { halign: "right", cellWidth: 12 },
+          6: { halign: "right", cellWidth: 22 },
+          7: { halign: "right", cellWidth: 14 },
+          8: { halign: "right", cellWidth: 24, fontStyle: "bold" }
+        }
+      });
+
+      let afterTableY = (doc.lastAutoTable && doc.lastAutoTable.finalY) ? doc.lastAutoTable.finalY + 6 : infoTop + 65;
+      if (afterTableY > 235) {
+        doc.addPage();
+        afterTableY = 18;
+      }
+
+      // Observaciones izquierda + Totales derecha
+      const obsW = contentWidth * 0.54;
+      const totW = contentWidth * 0.43;
+      const totX = pageWidth - margin - totW;
+
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(margin, afterTableY, obsW, 34, 2, 2, "FD");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.setTextColor(30, 41, 59);
+      doc.text("Observaciones:", margin + 3, afterTableY + 5.5);
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(71, 85, 105);
+      const obsText = b.observaciones || "Sin observaciones adicionales.";
+      const wrappedObs = doc.splitTextToSize(String(obsText), obsW - 6);
+      doc.text(wrappedObs.slice(0, 4), margin + 3, afterTableY + 10.5);
+
+      if (isAnulada) {
+        doc.setFont("helvetica", "bold");
+        doc.setTextColor(185, 28, 28);
+        doc.text("BOLETA ANULADA - MONTO VÁLIDO: $0", margin + 3, afterTableY + 29);
+      }
+
+      const ivaEstimado = !isAnulada
+        ? Math.round(b.totalAfectoIva - (b.totalAfectoIva / (1 + tasaIva)))
+        : 0;
+
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(totX, afterTableY, totW, 34, 2, 2, "FD");
+
+      doc.setFontSize(8);
+      doc.setTextColor(71, 85, 105);
+      doc.setFont("helvetica", "normal");
+      const summaryRows = [
+        ["Total bruto:", fmtCLP(b.totalBruto)],
+        ["Descuentos:", `-${fmtCLP(b.totalDescuento)}`],
+        ["Exento / No afecto:", fmtCLP(b.totalExentoIva)],
+        [`Afecto IVA (${Math.round(tasaIva * 100)}%):`, fmtCLP(b.totalAfectoIva)],
+        ["IVA estimado:", fmtCLP(ivaEstimado)]
+      ];
+      let ty = afterTableY + 5;
+      summaryRows.forEach(([k, v]) => {
+        doc.text(k, totX + 3, ty);
+        doc.text(String(v), totX + totW - 3, ty, { align: "right" });
+        ty += 4.3;
+      });
+
+      doc.setDrawColor(15, 23, 42);
+      doc.line(totX + 3, afterTableY + 27.5, totX + totW - 3, afterTableY + 27.5);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.5);
+      doc.setTextColor(isAnulada ? 185 : 15, isAnulada ? 28 : 118, isAnulada ? 28 : 110);
+      doc.text("TOTAL A PAGAR:", totX + 3, afterTableY + 32);
+      doc.text(fmtCLP(b.totalNeto), totX + totW - 3, afterTableY + 32, { align: "right" });
+
+      // Pie de página
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(148, 163, 184);
+      doc.text(
+        `${clinic["Nombre de la clínica"] || "Clínica Dental"} · Planilla de servicios entregados · Generado ${new Date().toLocaleDateString("es-CL")}`,
+        margin,
+        286
+      );
+    }
+
+    function downloadBoletaPdf() {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        showToast("Librería PDF no cargada. Use Imprimir / Guardar PDF del navegador.", true);
+        return;
+      }
+      recomputeDerivedData();
+      const boletas = getBoletasSummaryList();
+      const b = boletas.find(x => String(x.nroBoleta) === String(selectedBoletaNro));
+      if (!b) {
+        showToast("Seleccione una boleta para generar el PDF.", true);
+        return;
+      }
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+      renderSingleBoletaToPdfDoc(doc, b, state.clinicInfo, Number(state.clinicInfo["Tasa IVA"] ?? 0.19), true);
+      doc.save(`Boleta_${b.nroBoleta}_Servicios.pdf`);
+      showToast(`PDF de Boleta N° ${b.nroBoleta} descargado.`);
+    }
+
+    function downloadAllBoletasPdf() {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        showToast("Librería PDF no cargada. Use Imprimir / Guardar PDF del navegador.", true);
+        return;
+      }
+      recomputeDerivedData();
+      const boletas = getBoletasSummaryList();
+      const q = searchQuery.trim().toLowerCase();
+      const filtered = boletas.filter(b =>
+        !q ||
+        String(b.nroBoleta).toLowerCase().includes(q) ||
+        b.paciente.toLowerCase().includes(q) ||
+        b.profesional.toLowerCase().includes(q) ||
+        b.estado.toLowerCase().includes(q)
+      );
+      if (!filtered.length) {
+        showToast("No hay boletas para exportar a PDF.", true);
+        return;
+      }
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+      const tasaIva = Number(state.clinicInfo["Tasa IVA"] ?? 0.19);
+      filtered.forEach((b, idx) => {
+        renderSingleBoletaToPdfDoc(doc, b, state.clinicInfo, tasaIva, idx === 0);
+      });
+      doc.save(`Boletas_Servicios_Entregados.pdf`);
+      showToast(`PDF consolidado con ${filtered.length} boleta(s) descargado.`);
+    }
+
+
+    // ASISTENTE IA LOCAL (Respuestas inteligentes desde la base de datos + Agendamiento guiado)
+    let aiChatInitialized = false;
+    let aiBookingState = null;
+    let aiVoiceEnabled = true;
+
+    function toggleAiVoice() {
+      aiVoiceEnabled = !aiVoiceEnabled;
+      const btn = document.getElementById("aiVoiceToggleBtn");
+      if (btn) btn.textContent = aiVoiceEnabled ? "🔊 Voz ON" : "🔇 Voz OFF";
+      if (!aiVoiceEnabled && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      } else if (aiVoiceEnabled) {
+        speakPlainText("Voz activada.");
+      }
+    }
+
+    function pickSpanishVoice() {
+      if (!("speechSynthesis" in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      return voices.find(v => /^es[-_]/i.test(v.lang)) || null;
+    }
+
+    function speakPlainText(plainText) {
+      if (!aiVoiceEnabled || !("speechSynthesis" in window)) return;
+      try {
+        const clean = String(plainText || "").replace(/\s+/g, " ").trim();
+        if (!clean) return;
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(clean);
+        const voice = pickSpanishVoice();
+        if (voice) {
+          utter.voice = voice;
+          utter.lang = voice.lang;
+        } else {
+          utter.lang = "es-CL";
+        }
+        utter.rate = 1.0;
+        utter.pitch = 1.0;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        // Ignorar si el navegador bloquea síntesis de voz
+      }
+    }
+
+    function speakAiText(htmlText) {
+      if (!aiVoiceEnabled || !("speechSynthesis" in window)) return;
+      try {
+        const tmp = document.createElement("div");
+        tmp.innerHTML = htmlText;
+        const plain = (tmp.textContent || tmp.innerText || "").replace(/\s+/g, " ").trim();
+        speakPlainText(plain);
+      } catch (e) {
+        // Ignorar si el navegador bloquea síntesis de voz
+      }
+    }
+
+    if ("speechSynthesis" in window && typeof window.speechSynthesis.onvoiceschanged !== "undefined") {
+      window.speechSynthesis.onvoiceschanged = function () {
+        window.speechSynthesis.getVoices();
+      };
+    }
+
+    function toggleAiChat() {
+      const panel = document.getElementById("aiChatPanel");
+      if (!panel) return;
+      const isHidden = panel.classList.contains("hidden");
+      panel.classList.toggle("hidden", !isHidden);
+      if (isHidden) {
+        if (!aiChatInitialized) {
+          aiChatInitialized = true;
+          const clinicName = (state && state.clinicInfo && state.clinicInfo["Nombre de la clínica"]) || "la clínica";
+          const userName = (currentUser && currentUser.nombre) ? currentUser.nombre : "";
+          appendAiMsg("bot", `¡Hola <strong>${escapeHtml(userName)}</strong>! Soy el asistente de <strong>${escapeHtml(clinicName)}</strong>.<br>¿En qué te puedo ayudar hoy? Puedo responder dudas sobre <strong>precios, intervenciones, productos, profesionales, dirección o citas</strong>, o <strong>agendar una hora</strong>.`);
+        } else {
+          const clinicName = (state && state.clinicInfo && state.clinicInfo["Nombre de la clínica"]) || "la clínica";
+          speakPlainText(`Hola ${currentUser && currentUser.nombre ? currentUser.nombre : ""}. ¿Qué necesitas consultar o agendar en ${clinicName}?`);
+        }
+        const inp = document.getElementById("aiInput");
+        if (inp) inp.focus();
+      } else {
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+        }
+      }
+    }
+
+    function appendAiMsg(sender, htmlText) {
+      const box = document.getElementById("aiMessages");
+      if (!box) return;
+      const wrap = document.createElement("div");
+      wrap.className = sender === "user" ? "flex justify-end" : "flex justify-start";
+      const bubble = document.createElement("div");
+      bubble.className = sender === "user"
+        ? "max-w-[85%] bg-teal-700 text-white px-3 py-2 rounded-2xl rounded-br-xs shadow-2xs"
+        : "max-w-[90%] bg-white border border-slate-200 text-slate-700 px-3 py-2 rounded-2xl rounded-bl-xs shadow-2xs leading-relaxed";
+      bubble.innerHTML = htmlText;
+      wrap.appendChild(bubble);
+      box.appendChild(wrap);
+      box.scrollTop = box.scrollHeight;
+      if (sender === "bot") {
+        speakAiText(htmlText);
+      }
+    }
+
+    function sendAiQuick(text) {
+      const inp = document.getElementById("aiInput");
+      if (inp) inp.value = text;
+      processAiUserText(text);
+    }
+
+    function handleAiSubmit(e) {
+      e.preventDefault();
+      const inp = document.getElementById("aiInput");
+      if (!inp) return;
+      const txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = "";
+      processAiUserText(txt);
+    }
+
+    function startAiBooking() {
+      if (!canWriteTab("citas")) {
+        appendAiMsg("bot", "Tu usuario actual está en modo <strong>solo consulta</strong> y no tiene permiso para agendar citas. Solicita a un administrador que registre la hora.");
+        return;
+      }
+      aiBookingState = { step: "paciente", data: {} };
+      const pacs = (state.pacientes || []).slice(0, 6).map((p, i) => `${i + 1}. ${escapeHtml(p["Paciente"])}`).join("<br>");
+      appendAiMsg("bot", `¡Perfecto! Vamos a agendar una hora. Escribe el <strong>nombre o número del paciente</strong> (o "cancelar" para salir):<br><div class="mt-1 text-[11px] text-slate-500">${pacs}</div>`);
+    }
+
+    function processAiUserText(rawText) {
+      appendAiMsg("user", escapeHtml(rawText));
+      const t = rawText.trim().toLowerCase();
+
+      if (t === "cancelar" && aiBookingState) {
+        aiBookingState = null;
+        appendAiMsg("bot", "Agendamiento cancelado. ¿En qué más te puedo ayudar?");
+        return;
+      }
+
+      if (aiBookingState) {
+        if (aiBookingState.step === "paciente") {
+          const pacs = state.pacientes || [];
+          let chosen = null;
+          if (/^\d+$/.test(t)) {
+            const idx = parseInt(t, 10) - 1;
+            if (pacs[idx]) chosen = pacs[idx]["Paciente"];
+          } else {
+            const match = pacs.find(p => String(p["Paciente"]).toLowerCase().includes(t) || String(p["ID Paciente"]).toLowerCase().includes(t));
+            if (match) chosen = match["Paciente"];
+          }
+          if (!chosen) {
+            appendAiMsg("bot", "No encontré ese paciente. Escribe el nombre, apellido o código (ej: P-0001).");
+            return;
+          }
+          aiBookingState.data.Paciente = chosen;
+          aiBookingState.step = "profesional";
+          const profs = (state.profesionales || []).map((p, i) => `${i + 1}. ${escapeHtml(p["Profesional"])}`).join("<br>");
+          appendAiMsg("bot", `Paciente: <strong>${escapeHtml(chosen)}</strong>.<br>¿Con qué <strong>profesional</strong> deseas agendar?<br><div class="mt-1 text-[11px] text-slate-500">${profs}</div>`);
+          return;
+        }
+
+        if (aiBookingState.step === "profesional") {
+          const profs = state.profesionales || [];
+          let chosen = null;
+          if (/^\d+$/.test(t)) {
+            const idx = parseInt(t, 10) - 1;
+            if (profs[idx]) chosen = profs[idx]["Profesional"];
+          } else {
+            const match = profs.find(p => String(p["Profesional"]).toLowerCase().includes(t));
+            if (match) chosen = match["Profesional"];
+          }
+          if (!chosen) {
+            appendAiMsg("bot", "No reconocí ese profesional. Escribe el número o apellido (ej: Rojas, Muñoz).");
+            return;
+          }
+          aiBookingState.data.Profesional = chosen;
+          aiBookingState.step = "intervencion";
+          const inters = (state.intervenciones || []).slice(0, 6).map((x, i) => `${i + 1}. ${escapeHtml(x["Intervención"])}`).join("<br>");
+          appendAiMsg("bot", `Profesional: <strong>${escapeHtml(chosen)}</strong>.<br>¿Qué <strong>intervención o servicio</strong> necesitas?<br><div class="mt-1 text-[11px] text-slate-500">${inters}</div>`);
+          return;
+        }
+
+        if (aiBookingState.step === "intervencion") {
+          const inters = state.intervenciones || [];
+          let chosen = null;
+          if (/^\d+$/.test(t)) {
+            const idx = parseInt(t, 10) - 1;
+            if (inters[idx]) chosen = inters[idx]["Intervención"];
+          } else {
+            const match = inters.find(x => String(x["Intervención"]).toLowerCase().includes(t));
+            if (match) chosen = match["Intervención"];
+          }
+          aiBookingState.data["Intervención"] = chosen || rawText.trim();
+          aiBookingState.step = "fecha";
+          appendAiMsg("bot", `Intervención: <strong>${escapeHtml(aiBookingState.data["Intervención"])}</strong>.<br>Indica la <strong>fecha</strong> en formato <code>AAAA-MM-DD</code> (ej: 2026-12-15):`);
+          return;
+        }
+
+        if (aiBookingState.step === "fecha") {
+          const m = rawText.trim().match(/^(\d{4}-\d{2}-\d{2})$/);
+          if (!m) {
+            appendAiMsg("bot", "Por favor ingresa una fecha válida en formato <code>AAAA-MM-DD</code> (ej: 2026-12-15).");
+            return;
+          }
+          aiBookingState.data.Fecha = m[1];
+          aiBookingState.step = "hora";
+          appendAiMsg("bot", `Fecha: <strong>${m[1]}</strong>.<br>Ahora indica la <strong>hora</strong> en formato <code>HH:MM</code> (ej: 10:30):`);
+          return;
+        }
+
+        if (aiBookingState.step === "hora") {
+          const m = rawText.trim().match(/^(\d{1,2}:\d{2})$/);
+          if (!m) {
+            appendAiMsg("bot", "Por favor ingresa una hora válida en formato <code>HH:MM</code> (ej: 10:30).");
+            return;
+          }
+          const hhmm = m[1].length === 4 ? "0" + m[1] : m[1];
+          const conflict = (state.citas || []).some(c =>
+            c["Estado"] !== "Cancelada" &&
+            fmtDate(c["Fecha"]) === aiBookingState.data.Fecha &&
+            String(c["Hora"]).slice(0, 5) === hhmm &&
+            c["Profesional"] === aiBookingState.data.Profesional
+          );
+          if (conflict) {
+            appendAiMsg("bot", `⚠️ <strong>${escapeHtml(aiBookingState.data.Profesional)}</strong> ya tiene una hora el ${aiBookingState.data.Fecha} a las ${hhmm}. Por favor indica otra hora:`);
+            return;
+          }
+          const newCita = {
+            Fecha: aiBookingState.data.Fecha,
+            Hora: hhmm + ":00",
+            Paciente: aiBookingState.data.Paciente,
+            Profesional: aiBookingState.data.Profesional,
+            "Intervención": aiBookingState.data["Intervención"],
+            Estado: "Programada",
+            Notas: "Agendada vía Asistente IA",
+            "Teléfono paciente": ""
+          };
+          state.citas.push(newCita);
+          recomputeDerivedData();
+          saveState();
+          if (activeTab === "citas" || activeTab === "panel") renderActiveTab();
+          aiBookingState = null;
+          showToast(`Cita agendada para ${newCita.Paciente} el ${newCita.Fecha} a las ${hhmm}.`);
+          appendAiMsg("bot", `✅ <strong>¡Hora agendada con éxito!</strong><br>Paciente: ${escapeHtml(newCita.Paciente)}<br>Profesional: ${escapeHtml(newCita.Profesional)}<br>Servicio: ${escapeHtml(newCita["Intervención"])}<br>Fecha y hora: ${newCita.Fecha} a las ${hhmm}`);
+          return;
+        }
+      }
+
+      if (t.includes("agendar") || t.includes("reservar") || t.includes("pedir hora") || t.includes("nueva cita")) {
+        startAiBooking();
+        return;
+      }
+
+      if (t.includes("cita") || t.includes("agenda") || t.includes("próxima") || t.includes("proxima")) {
+        const upcoming = (state.citas || [])
+          .filter(c => c["Estado"] === "Programada" || c["Estado"] === "Confirmada")
+          .sort((a, b) => fmtDate(a["Fecha"]).localeCompare(fmtDate(b["Fecha"])))
+          .slice(0, 5);
+        if (!upcoming.length) {
+          appendAiMsg("bot", "No hay citas programadas o confirmadas actualmente.");
+        } else {
+          const list = upcoming.map(c => `• <strong>${fmtDate(c["Fecha"])} ${String(c["Hora"]).slice(0,5)}</strong> — ${escapeHtml(c["Paciente"])} (${escapeHtml(c["Profesional"])})`).join("<br>");
+          appendAiMsg("bot", `Próximas citas agendadas:<br>${list}`);
+        }
+        return;
+      }
+
+      if (t.includes("precio") || t.includes("valor") || t.includes("costo") || t.includes("cuanto") || t.includes("cuánto") || t.includes("intervenci") || t.includes("servicio")) {
+        const items = (state.intervenciones || []).slice(0, 8).map(i => `• ${escapeHtml(i["Intervención"])}: <strong>${fmtCLP(i["Precio"])}</strong>`).join("<br>");
+        appendAiMsg("bot", `Principales servicios y valores:<br>${items}<br><span class="text-[10px] text-slate-400">Puedes ver el catálogo completo en la pestaña Intervenciones.</span>`);
+        return;
+      }
+
+      if (t.includes("profesional") || t.includes("doctor") || t.includes("dentista") || t.includes("especialista")) {
+        const profs = (state.profesionales || []).map(p => `• <strong>${escapeHtml(p["Profesional"])}</strong> — ${escapeHtml(p["Especialidad"])}`).join("<br>");
+        appendAiMsg("bot", `Equipo profesional de la clínica:<br>${profs}`);
+        return;
+      }
+
+      if (t.includes("producto") || t.includes("stock") || t.includes("cepillo") || t.includes("pasta")) {
+        const prods = (state.productos || []).slice(0, 6).map(p => `• ${escapeHtml(p["Producto"])}: ${fmtCLP(p["Precio venta"])} (Stock: <strong>${p["Stock actual"]}</strong>)`).join("<br>");
+        appendAiMsg("bot", `Productos disponibles:<br>${prods}`);
+        return;
+      }
+
+      if (t.includes("direccion") || t.includes("dirección") || t.includes("ubicacion") || t.includes("ubicación") || t.includes("telefono") || t.includes("teléfono") || t.includes("correo") || t.includes("email")) {
+        const ci = state.clinicInfo || {};
+        appendAiMsg("bot", `<strong>${escapeHtml(ci["Nombre de la clínica"])}</strong><br>📍 ${escapeHtml(ci["Dirección"])}<br>📞 ${escapeHtml(ci["Teléfono"])}<br>✉️ ${escapeHtml(ci["Email"])}`);
+        return;
+      }
+
+      appendAiMsg("bot", `Puedo ayudarte con:<br>• <strong>Precios y servicios</strong> ("¿cuáles son los precios?")<br>• <strong>Profesionales</strong> ("¿qué profesionales atienden?")<br>• <strong>Productos y stock</strong> ("¿qué productos tienen?")<br>• <strong>Próximas citas</strong> ("ver próximas citas")<br>• <strong>Agendar hora</strong> (escribe "agendar hora" o pulsa el botón 📅 Agendar hora).`);
+    }
+
+
+
+    // Criptografía SHA-256 con soporte Web Crypto y respaldo puro JS (funciona en file:// y https://)
+    function sha256Fallback(ascii) {
+      function rightRotate(value, amount) {
+        return (value >>> amount) | (value << (32 - amount));
+      }
+      const mathPow = Math.pow;
+      const maxWord = mathPow(2, 32);
+      let result = "";
+      const words = [];
+      const asciiBitLength = ascii.length * 8;
+      const hash = [];
+      const k = [];
+      let primeCounter = 0;
+      const isComposite = {};
+      for (let candidate = 2; primeCounter < 64; candidate++) {
+        if (!isComposite[candidate]) {
+          for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+          hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+          k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+        }
+      }
+      ascii += "\x80";
+      while ((ascii.length % 64) - 56) ascii += "\x00";
+      for (let i = 0; i < ascii.length; i++) {
+        const j = ascii.charCodeAt(i);
+        words[i >> 2] |= j << (((3 - i) % 4) * 8);
+      }
+      words[words.length] = (asciiBitLength / maxWord) | 0;
+      words[words.length] = asciiBitLength;
+      for (let j = 0; j < words.length;) {
+        const w = words.slice(j, (j += 16));
+        const oldHash = hash.slice(0);
+        for (let i = 0; i < 64; i++) {
+          const w15 = w[i - 15], w2 = w[i - 2];
+          const a = hash[0], e = hash[4];
+          const temp1 = hash[7] +
+            (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) +
+            ((e & hash[5]) ^ (~e & hash[6])) +
+            k[i] +
+            (w[i] = i < 16 ? w[i] : (
+              w[i - 16] +
+              (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) +
+              w[i - 7] +
+              (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+            ) | 0);
+          const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) +
+            ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+          hash.unshift((temp1 + temp2) | 0);
+          hash[4] = (hash[4] + temp1) | 0;
+          hash.pop();
+        }
+        for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+      }
+      for (let i = 0; i < 8; i++) {
+        for (let j = 3; j + 1; j--) {
+          const b = (hash[i] >> (j * 8)) & 255;
+          result += (b < 16 ? "0" : "") + b.toString(16);
+        }
+      }
+      return result;
+    }
+
+    async function encryptPasswordForExport(plainPassword, username = "") {
+      const raw = String(plainPassword ?? "");
+      if (!raw) return "";
+      if (raw.startsWith("SHA256:")) return raw;
+      const salted = `CLINICA_ODONTO_SALT_2026::${String(username).toLowerCase()}::${raw}`;
+      try {
+        if (window.crypto && window.crypto.subtle) {
+          const encoder = new TextEncoder();
+          const data = encoder.encode(salted);
+          const hashBuffer = await window.crypto.subtle.digest("SHA-256", data);
+          const hashArray = Array.from(new Uint8Array(hashBuffer));
+          const hex = hashArray.map(b => b.toString(16).padStart(2, "0")).join("");
+          return `SHA256:${hex}`;
+        }
+      } catch (e) {
+        // fallback below
+      }
+      const utf8Bytes = unescape(encodeURIComponent(salted));
+      return `SHA256:${sha256Fallback(utf8Bytes)}`;
+    }
+
+    // EXCEL EXPORT & IMPORT (.xlsx)
+    async function exportToExcel() {
+      recomputeDerivedData();
+      const wb = XLSX.utils.book_new();
+
+      const configRows = Object.entries(state.clinicInfo).map(([Dato, Valor]) => ({ Dato, Valor }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(configRows), "Config");
+
+      const sheetMap = [
+        ["pacientes", "Pacientes"],
+        ["citas", "Citas"],
+        ["historial", "Historial"],
+        ["detalle", "Detalle"],
+        ["intervenciones", "Intervenciones"],
+        ["productos", "Productos"],
+        ["profesionales", "Profesionales"]
+      ];
+
+      sheetMap.forEach(([key, sheetName]) => {
+        const rows = state[key] || [];
+        const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{}]);
+        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+      });
+
+      const userRows = await Promise.all(state.users.map(async u => {
+        const encryptedPass = await encryptPasswordForExport(u.password, u.username);
+        const obj = {
+          ID: u.id,
+          Nombre: u.nombre,
+          Usuario: u.username,
+          Clave: encryptedPass,
+          Rol: u.role,
+          Estado: u.estado
+        };
+        SHEETS_META.forEach(s => {
+          obj[`Permiso_${s.label}`] = PERM_LABELS[getUserSheetPerm(u, s.id)];
+        });
+        return obj;
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(userRows), "Usuarios_Permisos");
+
+      XLSX.writeFile(wb, "Odontologia_actualizado.xlsx");
+      showToast("Archivo Odontologia_actualizado.xlsx generado (claves encriptadas SHA-256).");
+    }
+
+    function handleImportExcel(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, { type: "array" });
+
+          const readTab = (name) => {
+            if (!wb.Sheets[name]) return null;
+            return XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: "" });
+          };
+
+          const pRows = readTab("Pacientes");
+          if (pRows) state.pacientes = pRows;
+          const cRows = readTab("Citas");
+          if (cRows) state.citas = cRows;
+          const hRows = readTab("Historial");
+          if (hRows) state.historial = hRows;
+          const dRows = readTab("Detalle");
+          if (dRows) state.detalle = dRows;
+          const iRows = readTab("Intervenciones");
+          if (iRows) state.intervenciones = iRows;
+          const prRows = readTab("Productos");
+          if (prRows) state.productos = prRows;
+          const profRows = readTab("Profesionales");
+          if (profRows) state.profesionales = profRows;
+
+          const cfgRows = readTab("Config");
+          if (cfgRows && cfgRows.length) {
+            cfgRows.forEach(r => {
+              if (r.Dato && r.Valor !== undefined) {
+                state.clinicInfo[r.Dato] = r.Valor;
+              }
+            });
+          }
+
+          recomputeDerivedData();
+          saveState();
+          updateClinicNameUI();
+          renderActiveTab();
+          showToast(`Datos importados desde ${file.name}.`);
+        } catch (err) {
+          console.error(err);
+          showToast("No se pudo leer el archivo Excel.", true);
+        } finally {
+          event.target.value = "";
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    document.getElementById("loginClinicName").textContent = state.clinicInfo["Nombre de la clínica"];
+    window.addEventListener("DOMContentLoaded", clearLoginFields);
+  
+    // ODONTOGRAMA INTERACTIVO (FDI)
+    let selectedOdontoPatient = "";
+    let selectedTooth = "16";
+    const TEETH_UPPER = ["18","17","16","15","14","13","12","11","21","22","23","24","25","26","27","28"];
+    const TEETH_LOWER = ["48","47","46","45","44","43","42","41","31","32","33","34","35","36","37","38"];
+    const TOOTH_STATES = [
+      { id: "Sano", color: "bg-white border-slate-300 text-slate-700" },
+      { id: "Caries", color: "bg-rose-100 border-rose-500 text-rose-800" },
+      { id: "Obturación", color: "bg-sky-100 border-sky-500 text-sky-800" },
+      { id: "Endodoncia", color: "bg-amber-100 border-amber-500 text-amber-800" },
+      { id: "Corona", color: "bg-violet-100 border-violet-500 text-violet-800" },
+      { id: "Implante", color: "bg-teal-100 border-teal-600 text-teal-900" },
+      { id: "Ausente", color: "bg-slate-200 border-slate-500 text-slate-500 line-through" },
+      { id: "Control", color: "bg-emerald-100 border-emerald-500 text-emerald-800" }
+    ];
+
+    function inferToothStateFromText(text) {
+      const t = String(text || "").toLowerCase();
+      if (!t) return null;
+      if (t.includes("implante")) return "Implante";
+      if (t.includes("corona")) return "Corona";
+      if (t.includes("endodoncia") || t.includes("pulpitis")) return "Endodoncia";
+      if (t.includes("obturaci") || t.includes("resina") || t.includes("tapadura")) return "Obturación";
+      if (t.includes("exodoncia") || t.includes("extracci") || t.includes("ausente")) return "Ausente";
+      if (t.includes("caries")) return "Caries";
+      if (t.includes("control") || t.includes("limpieza") || t.includes("profilaxis") || t.includes("destartraje") || t.includes("flúor") || t.includes("fluor") || t.includes("radiograf") || t.includes("evaluaci")) return "Control";
+      return "Control";
+    }
+
+    function extractToothNumbers(rawVal) {
+      if (rawVal === null || rawVal === undefined) return [];
+      const s = String(rawVal).trim();
+      if (!s || s.toLowerCase() === "general") return [];
+      const matches = s.match(/\b(1[1-8]|2[1-8]|3[1-8]|4[1-8])\b/g);
+      return matches ? Array.from(new Set(matches)) : [];
+    }
+
+    function syncPatientOdontogramaFromRecords(paciente) {
+      if (!paciente) return;
+      if (!Array.isArray(state.odontograma)) state.odontograma = [];
+      const hist = (state.historial || [])
+        .filter(h => h["Paciente"] === paciente)
+        .sort((a, b) => fmtDate(a["Fecha"]).localeCompare(fmtDate(b["Fecha"])));
+      const det = (state.detalle || [])
+        .filter(d => d["Paciente"] === paciente && d["Estado boleta"] !== "Anulada");
+
+      const inferredMap = {};
+      hist.forEach(h => {
+        const piezas = extractToothNumbers(h["Pieza dental"]);
+        if (!piezas.length) return;
+        const st = inferToothStateFromText(`${h["Intervención"] || ""} ${h["Diagnóstico"] || ""}`);
+        piezas.forEach(pz => {
+          inferredMap[pz] = {
+            estado: st || "Control",
+            notas: h["Intervención"] || h["Diagnóstico"] || "Tratamiento registrado",
+            fuente: "Historial",
+            fecha: fmtDate(h["Fecha"])
+          };
+        });
+      });
+
+      det.forEach(d => {
+        const piezas = extractToothNumbers(d["Pieza dental"]);
+        if (!piezas.length) return;
+        const st = inferToothStateFromText(`${d["Concepto"] || ""} ${d["Categoría"] || ""}`);
+        piezas.forEach(pz => {
+          if (!inferredMap[pz]) {
+            inferredMap[pz] = {
+              estado: st || "Control",
+              notas: d["Concepto"] || "Servicio en boleta",
+              fuente: "Boleta",
+              fecha: fmtDate(d["Fecha"])
+            };
+          }
+        });
+      });
+
+      return inferredMap;
+    }
+
+    function getToothEntry(paciente, pieza) {
+      if (!Array.isArray(state.odontograma)) state.odontograma = [];
+      const manual = state.odontograma.find(x => x.paciente === paciente && String(x.pieza) === String(pieza));
+      if (manual) return { ...manual, isAuto: false };
+      const autoMap = syncPatientOdontogramaFromRecords(paciente) || {};
+      if (autoMap[String(pieza)]) {
+        const a = autoMap[String(pieza)];
+        return {
+          paciente,
+          pieza: String(pieza),
+          estado: a.estado,
+          notas: `[Auto - ${a.fuente}] ${a.notas}`,
+          actualizado: a.fecha,
+          isAuto: true
+        };
+      }
+      return null;
+    }
+
+    function renderOdontogramaView(container) {
+      if (!selectedOdontoPatient && state.pacientes.length) {
+        selectedOdontoPatient = state.pacientes[0]["Paciente"];
+      }
+      const writable = canWriteTab("odontograma");
+      const allTeeth = [...TEETH_UPPER, ...TEETH_LOWER];
+      const workedTeeth = allTeeth.filter(num => {
+        const e = getToothEntry(selectedOdontoPatient, num);
+        return e && e.estado !== "Sano";
+      });
+
+      const toothEntry = getToothEntry(selectedOdontoPatient, selectedTooth) || { estado: "Sano", notas: "", isAuto: false };
+      const histForPatient = (state.historial || [])
+        .filter(h => h["Paciente"] === selectedOdontoPatient)
+        .sort((a, b) => fmtDate(b["Fecha"]).localeCompare(fmtDate(a["Fecha"])));
+      const histForTooth = histForPatient.filter(h => extractToothNumbers(h["Pieza dental"]).includes(String(selectedTooth)));
+      const bolForPatient = (state.detalle || []).filter(d => d["Paciente"] === selectedOdontoPatient && d["Estado boleta"] !== "Anulada");
+      const totalFacturado = bolForPatient.reduce((acc, d) => acc + Number(d["Monto válido"] || 0), 0);
+      const presupPend = (state.presupuestos || []).filter(p => p["Paciente"] === selectedOdontoPatient && (p["Estado"] === "Pendiente" || p["Estado"] === "Aprobado")).reduce((acc, p) => acc + Number(p["Precio"] || 0), 0);
+
+      const renderToothBtn = (num) => {
+        const entry = getToothEntry(selectedOdontoPatient, num);
+        const stObj = TOOTH_STATES.find(s => s.id === (entry ? entry.estado : "Sano")) || TOOTH_STATES[0];
+        const isSel = String(selectedTooth) === String(num);
+        const isWorked = entry && entry.estado !== "Sano";
+        return `
+          <button type="button" onclick="selectOdontoTooth('${num}')"
+            title="Pieza ${num}${isWorked ? ' — ' + escapeHtml(entry.estado) + (entry.isAuto ? ' (detectado en historial/boleta)' : ' (manual)') : ' — Sano'}"
+            class="relative flex flex-col items-center justify-center w-10 h-14 sm:w-11 sm:h-16 rounded-lg border-2 text-xs font-bold transition cursor-pointer ${stObj.color} ${isSel ? "ring-2 ring-teal-700 scale-105 shadow" : "hover:opacity-90"}">
+            ${isWorked ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full ${entry.isAuto ? "bg-teal-600" : "bg-amber-500"} border border-white" title="${entry.isAuto ? "Marcado automáticamente desde historial/boleta" : "Guardado manualmente"}"></span>` : ""}
+            <span>${num}</span>
+            <span class="text-[9px] font-medium truncate max-w-[38px]">${isWorked ? escapeHtml(entry.estado.slice(0,5)) : "OK"}</span>
+          </button>
+        `;
+      };
+
+      container.innerHTML = `
+        <div class="space-y-5">
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-slate-800">Odontograma Visual (Nomenclatura FDI) y Estado de Cuenta</h2>
+              <p class="text-xs text-slate-500">Al seleccionar un paciente, se marcan automáticamente las piezas trabajadas según su <strong>Historial Clínico</strong> y <strong>Boletas</strong> vigentes.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select onchange="selectedOdontoPatient=this.value; renderActiveTab();" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-medium">
+                ${state.pacientes.map(p => `<option value="${escapeHtml(p["Paciente"])}" ${p["Paciente"] === selectedOdontoPatient ? "selected" : ""}>${escapeHtml(p["Paciente"])}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
+            ${kpiCard("Piezas trabajadas", String(workedTeeth.length), workedTeeth.length ? workedTeeth.join(", ") : "Ninguna registrada", workedTeeth.length > 0)}
+            ${kpiCard("Total facturado vigente", fmtCLP(totalFacturado), "Boletas emitidas")}
+            ${kpiCard("Presupuestos pendientes/aprobados", fmtCLP(presupPend), "Por realizar o cobrar", presupPend > 0)}
+            ${kpiCard("Pieza seleccionada", "Pieza " + selectedTooth, toothEntry.estado + (toothEntry.isAuto ? " (auto)" : ""))}
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-4 overflow-x-auto">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Arcada Superior (Derecha → Izquierda)</div>
+              <div class="flex items-center gap-3 text-[11px] text-slate-500">
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-teal-600 inline-block"></span> Marcado auto (Historial/Boleta)</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span> Guardado manual</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 min-w-max">${TEETH_UPPER.map(renderToothBtn).join("")}</div>
+            <div class="border-t border-dashed border-slate-300 my-2"></div>
+            <div class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Arcada Inferior (Derecha → Izquierda)</div>
+            <div class="flex items-center gap-1.5 min-w-max">${TEETH_LOWER.map(renderToothBtn).join("")}</div>
+            <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
+              ${TOOTH_STATES.map(s => `<span class="px-2 py-0.5 rounded border text-[10px] font-medium ${s.color}">${escapeHtml(s.id)}</span>`).join("")}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-3">
+              <h3 class="text-sm font-bold text-slate-800">Estado de Pieza ${escapeHtml(selectedTooth)} ${toothEntry.isAuto ? `<span class="ml-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">Auto-detectado</span>` : ""}</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Estado clínico</label>
+                  <select id="odontoEstado" ${writable ? "" : "disabled"} class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">
+                    ${TOOTH_STATES.map(s => `<option value="${s.id}" ${toothEntry.estado === s.id ? "selected" : ""}>${s.id}</option>`).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Notas de la pieza</label>
+                  <input id="odontoNotas" type="text" ${writable ? "" : "disabled"} value="${escapeHtml(toothEntry.notas || "")}" placeholder="Ej: caries oclusal profunda" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+                </div>
+              </div>
+              ${writable ? `<button type="button" onclick="saveOdontoTooth()" class="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer">Guardar estado de pieza</button>` : ""}
+            </div>
+
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-2">
+              <h3 class="text-sm font-bold text-slate-800">Atenciones en Pieza ${escapeHtml(selectedTooth)}</h3>
+              ${histForTooth.length === 0 ? `<p class="text-xs text-slate-400">Sin registros específicos en historial para esta pieza.</p>` : `
+                <ul class="divide-y divide-slate-100 text-xs">
+                  ${histForTooth.map(h => `<li class="py-2"><strong>${escapeHtml(fmtDate(h["Fecha"]))}</strong> — ${escapeHtml(h["Diagnóstico"])} (${escapeHtml(h["Intervención"])}) · <span class="text-slate-500">${escapeHtml(h["Profesional"] || "")}</span></li>`).join("")}
+                </ul>
+              `}
+            </div>
+          </div>
+
+          <!-- HISTORIAL CLÍNICO COMPLETO DEL PACIENTE -->
+          <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+            <div class="p-4 border-b border-slate-200 bg-teal-50/70 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-bold text-teal-950">Historial Clínico Completo — ${escapeHtml(selectedOdontoPatient)}</h3>
+                <p class="text-xs text-teal-800">Mostrando todas las atenciones registradas (${histForPatient.length} registro(s)) para este paciente.</p>
+              </div>
+              <button type="button" onclick="activeTab='historial'; searchQuery=extractPatientCode(selectedOdontoPatient); renderTabs(); renderActiveTab();"
+                class="px-3 py-1.5 rounded-lg bg-white hover:bg-teal-100 text-teal-800 border border-teal-300 text-xs font-semibold cursor-pointer">
+                Ver en pestaña Historial →
+              </button>
+            </div>
+            <div class="overflow-x-auto scroll-thin">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th class="py-2.5 px-3 font-semibold whitespace-nowrap">Fecha</th>
+                    <th class="py-2.5 px-3 font-semibold whitespace-nowrap">Pieza dental</th>
+                    <th class="py-2.5 px-3 font-semibold">Diagnóstico</th>
+                    <th class="py-2.5 px-3 font-semibold">Intervención</th>
+                    <th class="py-2.5 px-3 font-semibold whitespace-nowrap">Profesional</th>
+                    <th class="py-2.5 px-3 font-semibold">Observaciones</th>
+                    <th class="py-2.5 px-3 font-semibold whitespace-nowrap">Próximo control</th>
+                    <th class="py-2.5 px-3 font-semibold text-right whitespace-nowrap">Nro Boleta</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${histForPatient.length === 0 ? `
+                    <tr><td colspan="8" class="py-6 text-center text-slate-400">Este paciente aún no registra atenciones en el Historial Clínico.</td></tr>
+                  ` : histForPatient.map(h => {
+                    const isSameTooth = extractToothNumbers(h["Pieza dental"]).includes(String(selectedTooth));
+                    return `
+                      <tr class="${isSameTooth ? "bg-teal-50/60" : "hover:bg-slate-50"}">
+                        <td class="py-2.5 px-3 whitespace-nowrap font-medium text-slate-800">${escapeHtml(fmtDate(h["Fecha"]))}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap font-semibold ${isSameTooth ? "text-teal-800" : "text-slate-700"}">${escapeHtml(h["Pieza dental"] ?? "-")}</td>
+                        <td class="py-2.5 px-3 text-slate-700">${escapeHtml(h["Diagnóstico"] || "-")}</td>
+                        <td class="py-2.5 px-3 font-medium text-slate-900">${escapeHtml(h["Intervención"] || "-")}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-slate-600">${escapeHtml(h["Profesional"] || "-")}</td>
+                        <td class="py-2.5 px-3 text-slate-600">${escapeHtml(h["Observaciones"] || "-")}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-slate-600">${escapeHtml(fmtDate(h["Próximo control"]) || "-")}</td>
+                        <td class="py-2.5 px-3 text-right whitespace-nowrap font-semibold text-teal-700">${escapeHtml(h["Nro Boleta"] ?? "-")}</td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectOdontoTooth(num) {
+      selectedTooth = num;
+      renderActiveTab();
+    }
+
+    function saveOdontoTooth() {
+      if (!canWriteTab("odontograma")) return;
+      const estado = document.getElementById("odontoEstado").value;
+      const notas = document.getElementById("odontoNotas").value.trim();
+      if (!Array.isArray(state.odontograma)) state.odontograma = [];
+      const idx = state.odontograma.findIndex(x => x.paciente === selectedOdontoPatient && String(x.pieza) === String(selectedTooth));
+      const entry = { paciente: selectedOdontoPatient, pieza: selectedTooth, estado, notas, actualizado: new Date().toISOString().slice(0, 10) };
+      if (idx === -1) state.odontograma.push(entry);
+      else state.odontograma[idx] = entry;
+      saveState();
+      showToast(`Pieza ${selectedTooth} actualizada (${estado}).`);
+      renderActiveTab();
+    }
+
+    // RESPALDO Y RESTAURACIÓN JSON COMPLETA
+    function exportBackupJson() {
+      if (!currentUser || String(currentUser.username || "").trim().toLowerCase() !== "cgarcias") {
+        showToast("No tienes permiso para realizar respaldos JSON.", true);
+        return;
+      }
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Respaldo_Clinica_Dental_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Respaldo JSON descargado correctamente.");
+    }
+
+    function handleImportJson(event) {
+      if (!currentUser || String(currentUser.username || "").trim().toLowerCase() !== "cgarcias") {
+        showToast("No tienes permiso para restaurar respaldos JSON.", true);
+        if (event && event.target) event.target.value = "";
+        return;
+      }
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.pacientes)) {
+            showToast("El archivo JSON no tiene un formato de respaldo válido.", true);
+            return;
+          }
+          if (!confirm("¿Restaurar este respaldo JSON? Se reemplazarán los datos actuales del navegador.")) return;
+          state = { ...createDefaultState(), ...parsed };
+          saveState();
+          updateClinicNameUI();
+          renderTabs();
+          renderActiveTab();
+          showToast("Respaldo JSON restaurado correctamente.");
+        } catch (err) {
+          showToast("Error al leer el archivo JSON.", true);
+        } finally {
+          event.target.value = "";
+        }
+      };
+      reader.readAsText(file);
+    }
+</script>
+</body>
+</html>
